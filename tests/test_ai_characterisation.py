@@ -6,6 +6,7 @@ No network access and no API key are needed: the client is faked.
 import json
 
 import pytest
+from google.genai import errors
 
 from src.ai import quiz_ai
 
@@ -56,6 +57,14 @@ def test_get_client_requires_api_key(monkeypatch):
 
 # ---------------------------------------------------------------- call_gemini
 
+def server_error(code=503):
+    return errors.ServerError(code, {"error": {"message": "boom", "status": "UNAVAILABLE"}})
+
+
+def client_error(code, message="bad"):
+    return errors.ClientError(code, {"error": {"message": message, "status": "ERR"}})
+
+
 def test_call_gemini_returns_parsed_json(monkeypatch, sleeps):
     client = use_client(monkeypatch, FakeClient(['{"questions": [1]}']))
 
@@ -69,10 +78,17 @@ def test_call_gemini_extracts_json_object_from_surrounding_text(monkeypatch, sle
     assert quiz_ai.call_gemini("prompt") == {"a": 1}
 
 
+def test_call_gemini_extracts_json_array_from_surrounding_text(monkeypatch, sleeps):
+    # Regression: an embedded array used to be mangled by the object regex.
+    use_client(monkeypatch, FakeClient(['Here: [{"q": 1}, {"q": 2}] done']))
+
+    assert quiz_ai.call_gemini("prompt") == [{"q": 1}, {"q": 2}]
+
+
 def test_call_gemini_retries_transient_error_with_backoff(monkeypatch, sleeps):
     client = use_client(
         monkeypatch,
-        FakeClient([Exception("503 UNAVAILABLE"), Exception("503 UNAVAILABLE"), '{"ok": true}']),
+        FakeClient([server_error(503), server_error(503), '{"ok": true}']),
     )
 
     assert quiz_ai.call_gemini("prompt") == {"ok": True}
@@ -81,8 +97,26 @@ def test_call_gemini_retries_transient_error_with_backoff(monkeypatch, sleeps):
     assert set(client.calls) == {quiz_ai.FALLBACK_MODELS[0]}
 
 
+@pytest.mark.parametrize("code", [429, 500, 502, 503, 504])
+def test_call_gemini_retries_every_transient_status(monkeypatch, sleeps, code):
+    error = client_error(code) if code == 429 else server_error(code)
+    client = use_client(monkeypatch, FakeClient([error, '{"ok": 1}']))
+
+    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
+    assert len(client.calls) == 2
+
+
+def test_call_gemini_retries_network_errors(monkeypatch, sleeps):
+    client = use_client(
+        monkeypatch, FakeClient([ConnectionError("reset"), TimeoutError("slow"), '{"ok": 1}'])
+    )
+
+    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
+    assert len(client.calls) == 3
+
+
 def test_call_gemini_falls_back_to_next_model_after_three_failures(monkeypatch, sleeps):
-    outcomes = [Exception("429 quota")] * 3 + ['{"ok": 1}']
+    outcomes = [client_error(429)] * 3 + ['{"ok": 1}']
     client = use_client(monkeypatch, FakeClient(outcomes))
 
     assert quiz_ai.call_gemini("prompt") == {"ok": 1}
@@ -100,31 +134,37 @@ def test_call_gemini_raises_non_retryable_error_immediately(monkeypatch, sleeps)
     assert sleeps == []
 
 
-def test_call_gemini_gives_up_after_all_models_fail(monkeypatch, sleeps):
-    client = use_client(monkeypatch, FakeClient([Exception("500 boom")] * 99))
+@pytest.mark.parametrize("code", [400, 401, 403, 404])
+def test_call_gemini_does_not_retry_client_errors(monkeypatch, sleeps, code):
+    client = use_client(monkeypatch, FakeClient([client_error(code)] * 99))
 
-    with pytest.raises(RuntimeError, match="All Gemini models failed"):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
-
-
-def test_known_bug_invalid_json_is_not_retried(monkeypatch, sleeps):
-    # A malformed model reply aborts the whole call instead of retrying.
-    client = use_client(monkeypatch, FakeClient(["not json at all", '{"ok": 1}']))
-
-    with pytest.raises(RuntimeError, match="invalid JSON"):
+    with pytest.raises(errors.ClientError):
         quiz_ai.call_gemini("prompt")
 
     assert len(client.calls) == 1
 
 
-def test_known_bug_retryability_is_decided_by_digits_in_error_text(monkeypatch, sleeps):
-    # "5000" contains "500", so a non-transient error is treated as retryable.
-    client = use_client(
-        monkeypatch,
-        FakeClient([Exception("Invalid argument: max 5000 items")] * 99),
-    )
+def test_retryability_is_not_decided_by_digits_in_the_message(monkeypatch, sleeps):
+    # Regression: "5000" contains "500", which used to make a non-transient
+    # error look retryable and burn 15 calls across every fallback model.
+    error = client_error(400, "Invalid argument: max 5000 items")
+    client = use_client(monkeypatch, FakeClient([error] * 99))
+
+    with pytest.raises(errors.ClientError):
+        quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 1
+
+    client = use_client(monkeypatch, FakeClient([Exception("Invalid: 5000 items")] * 99))
+
+    with pytest.raises(Exception, match="5000 items"):
+        quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 1
+
+
+def test_call_gemini_gives_up_after_all_models_fail(monkeypatch, sleeps):
+    client = use_client(monkeypatch, FakeClient([server_error(500)] * 99))
 
     with pytest.raises(RuntimeError, match="All Gemini models failed"):
         quiz_ai.call_gemini("prompt")
@@ -132,11 +172,44 @@ def test_known_bug_retryability_is_decided_by_digits_in_error_text(monkeypatch, 
     assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
 
 
-def test_known_bug_array_embedded_in_text_is_not_extracted(monkeypatch, sleeps):
-    use_client(monkeypatch, FakeClient(['Here: [{"q": 1}, {"q": 2}]']))
+def test_invalid_json_is_retried(monkeypatch, sleeps):
+    # Regression: a malformed reply used to abort the whole call.
+    client = use_client(monkeypatch, FakeClient(["not json at all", '{"ok": 1}']))
 
-    with pytest.raises(json.JSONDecodeError):
+    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
+    assert len(client.calls) == 2
+    assert sleeps == [1]
+
+
+def test_empty_response_is_retried(monkeypatch, sleeps):
+    client = use_client(monkeypatch, FakeClient(["", '{"ok": 1}']))
+
+    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
+    assert len(client.calls) == 2
+
+
+def test_persistently_invalid_json_ends_with_a_clear_error(monkeypatch, sleeps):
+    client = use_client(monkeypatch, FakeClient(["nope"] * 99))
+
+    with pytest.raises(RuntimeError, match="All Gemini models failed.*invalid JSON"):
         quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
+
+
+def test_quiz_ai_imports_without_the_gemini_sdk(monkeypatch):
+    # The app should start (and the corpus/analytics code should be usable)
+    # even if the Gemini SDK is missing or later replaced.
+    import importlib
+    import sys
+
+    monkeypatch.delitem(sys.modules, "src.ai.quiz_ai", raising=False)
+    monkeypatch.setitem(sys.modules, "google", None)
+    monkeypatch.setitem(sys.modules, "google.genai", None)
+
+    module = importlib.import_module("src.ai.quiz_ai")
+
+    assert hasattr(module, "Corpus")
 
 
 # ----------------------------------------------------------- generate_questions

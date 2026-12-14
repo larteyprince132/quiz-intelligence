@@ -1,7 +1,6 @@
 import time
 import uuid
 from datetime import datetime, timezone
-from google.genai.errors import ServerError
 from pathlib import Path
 from collections import Counter, defaultdict
 import argparse
@@ -9,10 +8,6 @@ import json
 import math
 import os
 import re
-import sys
-
-from google import genai
-from google.genai import types
 
 from src.constants import (
     QUESTION_TYPES,
@@ -826,6 +821,20 @@ class Corpus:
 # GEMINI
 # ============================================================
 
+ATTEMPTS_PER_MODEL = 3
+
+# HTTP statuses that are worth retrying: rate limiting and transient
+# server-side failures. Everything else (400, 401, 403, 404, ...) is a
+# problem with the request or the credentials and will not fix itself.
+RETRYABLE_STATUS_CODES = frozenset(
+    {429, 500, 502, 503, 504}
+)
+
+
+class InvalidModelOutput(RuntimeError):
+    """The model answered, but not with usable JSON."""
+
+
 def get_client():
 
     key = os.getenv(
@@ -835,12 +844,78 @@ def get_client():
     if not key:
         raise RuntimeError(
             "GEMINI_API_KEY is not set.\n"
-            "Run:\n"
-            '$env:GEMINI_API_KEY="YOUR_KEY"'
+            "Set it in your environment first, e.g.\n"
+            '  PowerShell:  $env:GEMINI_API_KEY="YOUR_KEY"\n'
+            "  bash/zsh:    export GEMINI_API_KEY=YOUR_KEY"
         )
+
+    # Imported lazily so the corpus/analytics code (and the app's start-up)
+    # work without the SDK being importable.
+    from google import genai
 
     return genai.Client(
         api_key=key
+    )
+
+
+def is_retryable(error):
+    """Decide from the error's TYPE, never from digits in its message."""
+
+    if isinstance(
+        error,
+        (
+            InvalidModelOutput,
+            ConnectionError,
+            TimeoutError,
+        ),
+    ):
+        return True
+
+    code = getattr(
+        error,
+        "code",
+        None,
+    )
+
+    return (
+        isinstance(code, int)
+        and code in RETRYABLE_STATUS_CODES
+    )
+
+
+def parse_model_json(text):
+    """Parse the model's reply, tolerating prose around the JSON."""
+
+    if not text or not text.strip():
+        raise InvalidModelOutput(
+            "Gemini returned an empty response."
+        )
+
+    try:
+        return json.loads(text)
+
+    except json.JSONDecodeError:
+        pass
+
+    decoder = json.JSONDecoder()
+
+    for index, character in enumerate(text):
+
+        if character not in "{[":
+            continue
+
+        try:
+            value, _ = decoder.raw_decode(
+                text[index:]
+            )
+
+            return value
+
+        except json.JSONDecodeError:
+            continue
+
+    raise InvalidModelOutput(
+        "Gemini returned invalid JSON."
     )
 
 
@@ -848,31 +923,29 @@ def call_gemini(prompt):
     """
     Robust Gemini caller.
 
-    Handles temporary 429/500/502/503/504 errors with retries
-    and falls back through several supported models.
+    Retries transient failures (429/5xx, network errors, unusable replies)
+    with exponential backoff, then falls back through the model list.
+    Non-transient errors are raised immediately.
     """
 
-    client = get_client()
+    from google.genai import types
 
-    retryable_codes = {
-        "429",
-        "500",
-        "502",
-        "503",
-        "504",
-    }
+    client = get_client()
 
     last_error = None
 
     for model in FALLBACK_MODELS:
 
-        for attempt in range(3):
+        for attempt in range(
+            ATTEMPTS_PER_MODEL
+        ):
 
             try:
 
                 print(
                     f"Using model: {model} "
-                    f"(attempt {attempt + 1}/3)"
+                    f"(attempt {attempt + 1}/"
+                    f"{ATTEMPTS_PER_MODEL})"
                 )
 
                 response = client.models.generate_content(
@@ -883,68 +956,25 @@ def call_gemini(prompt):
                     ),
                 )
 
-                text = response.text
-
-                if not text:
-                    raise RuntimeError(
-                        "Gemini returned an empty response."
-                    )
-
-                try:
-                    return json.loads(text)
-
-                except json.JSONDecodeError:
-
-                    # Try extracting JSON object.
-                    match = re.search(
-                        r"\{.*\}",
-                        text,
-                        re.DOTALL,
-                    )
-
-                    if match:
-                        return json.loads(
-                            match.group(0)
-                        )
-
-                    # Try extracting JSON array.
-                    match = re.search(
-                        r"\[.*\]",
-                        text,
-                        re.DOTALL,
-                    )
-
-                    if match:
-                        return json.loads(
-                            match.group(0)
-                        )
-
-                    raise RuntimeError(
-                        "Gemini returned invalid JSON."
-                    )
+                return parse_model_json(
+                    response.text
+                )
 
             except Exception as error:
 
-                last_error = error
-
-                error_text = str(error)
-
-                is_retryable = any(
-                    code in error_text
-                    for code in retryable_codes
-                )
-
-                if not is_retryable:
+                if not is_retryable(error):
                     raise
 
-                wait_seconds = 2 ** attempt
+                last_error = error
 
                 print(
-                    f"Temporary Gemini error from {model}: "
-                    f"{error_text}"
+                    f"Temporary error from {model}: "
+                    f"{error}"
                 )
 
-                if attempt < 2:
+                if attempt < ATTEMPTS_PER_MODEL - 1:
+
+                    wait_seconds = 2 ** attempt
 
                     print(
                         f"Retrying in "
@@ -959,13 +989,15 @@ def call_gemini(prompt):
 
                     print(
                         f"{model} failed after "
-                        f"3 attempts."
+                        f"{ATTEMPTS_PER_MODEL} attempts."
                     )
 
     raise RuntimeError(
-        "All Gemini models failed."
-        f"\nLast error: {last_error}"
+        "All Gemini models failed. "
+        f"Last error: {last_error}"
     )
+
+
 # ============================================================
 # OUTPUT FILES
 # ============================================================
