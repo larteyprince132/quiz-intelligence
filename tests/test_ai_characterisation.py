@@ -190,3 +190,28 @@ def test_known_bug_generation_output_file_is_shared_and_overwritten(
 
     saved = json.loads((tmp_path / "ai_outputs" / "latest_generation.json").read_text("utf-8"))
     assert saved["subject"] == "biology", "first generation was silently overwritten"
+
+
+# --------------------------------------------------------------------- forecast
+
+def test_forecast_prompt_uses_pattern_profile_and_recent_examples(
+    monkeypatch, tmp_path, sample_corpus
+):
+    prompts = []
+    monkeypatch.setattr(
+        quiz_ai, "call_gemini",
+        lambda prompt: prompts.append(prompt) or {"forecast": []},
+    )
+    monkeypatch.setattr(quiz_ai, "OUTPUT_DIR", tmp_path / "ai_outputs")
+
+    output = quiz_ai.forecast(sample_corpus, subject="physics", count=4)
+
+    prompt = prompts[0]
+    assert "Subject:\nphysics" in prompt
+    assert "Return exactly 4 forecast candidates." in prompt
+    assert "mechanics" in prompt
+    # Newest example for the top topic is listed (year 2020 before 2019).
+    assert prompt.index("Calculate the acceleration") < prompt.index("State Newton's first law")
+    assert output["mode"] == "forecast"
+    assert [row["topic"] for row in output["pattern_profile"]][0] == "mechanics"
+    assert (tmp_path / "ai_outputs" / "latest_forecast.json").exists()

@@ -196,3 +196,30 @@ def test_pattern_profile_filters_by_question_type(sample_corpus):
     )
 
     assert [row["topic"] for row in profile] == ["optics"]
+
+
+# ------------------------------------------------- derived values are computed once
+
+def test_subject_and_topic_are_not_recomputed_per_query(sample_corpus, monkeypatch):
+    """Regression for the performance bug: subject/topic were recomputed for
+    every posting in the BM25 loop and for every record on every quiz."""
+
+    calls = {"subject": 0, "topic": 0}
+    real_subject = sample_corpus.subject_of
+    real_topic = sample_corpus.primary_topic
+
+    def counting_subject(record):
+        calls["subject"] += 1
+        return real_subject(record)
+
+    def counting_topic(record):
+        calls["topic"] += 1
+        return real_topic(record)
+
+    monkeypatch.setattr(sample_corpus, "subject_of", counting_subject)
+    monkeypatch.setattr(sample_corpus, "primary_topic", counting_topic)
+
+    sample_corpus.retrieve("name state calculate", k=5, subject="physics")
+    sample_corpus.pattern_profile(subject="physics")
+
+    assert calls == {"subject": 0, "topic": 0}

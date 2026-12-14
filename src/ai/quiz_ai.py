@@ -384,6 +384,18 @@ class Corpus:
                 / len(self.records)
             )
 
+        # Subject and primary topic are properties of a record, so compute
+        # them once here instead of for every posting / every quiz.
+        self.subjects = [
+            self.subject_of(record)
+            for record in self.records
+        ]
+
+        self.topics = [
+            self.primary_topic(record)
+            for record in self.records
+        ]
+
     # --------------------------------------------------------
     # METADATA
     # --------------------------------------------------------
@@ -525,13 +537,7 @@ class Corpus:
                 ]
 
                 if subject:
-                    actual_subject = (
-                        self.subject_of(
-                            record
-                        )
-                    )
-
-                    if actual_subject != subject:
+                    if self.subjects[idx] != subject:
                         continue
 
                 if question_type:
@@ -602,15 +608,11 @@ class Corpus:
 
             record[
                 "_subject"
-            ] = self.subject_of(
-                record
-            )
+            ] = self.subjects[idx]
 
             record[
                 "_topic"
-            ] = self.primary_topic(
-                record
-            )
+            ] = self.topics[idx]
 
             results.append(
                 record
@@ -635,16 +637,12 @@ class Corpus:
 
         subject_records = []
 
-        for record in self.records:
-
-            actual_subject = (
-                self.subject_of(
-                    record
-                )
-            )
+        for idx, record in enumerate(
+            self.records
+        ):
 
             if subject and (
-                actual_subject != subject
+                self.subjects[idx] != subject
             ):
                 continue
 
@@ -665,9 +663,7 @@ class Corpus:
                 record
             )
 
-            topic = self.primary_topic(
-                record
-            )
+            topic = self.topics[idx]
 
             if topic == "unknown":
                 continue
@@ -1127,10 +1123,12 @@ def forecast(
 
         candidates = [
             r
-            for r in corpus.records
-            if corpus.subject_of(r)
+            for idx, r in enumerate(
+                corpus.records
+            )
+            if corpus.subjects[idx]
             == subject
-            and corpus.primary_topic(r)
+            and corpus.topics[idx]
             == topic_name
         ]
 
