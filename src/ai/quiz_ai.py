@@ -277,6 +277,27 @@ TOPICS = {
 }
 
 
+# Topic keywords match WHOLE WORDS only (an optional plural "s"/"es" is
+# allowed). Plain substring matching made "ion" match "question",
+# "ap" match "graph", "sin" match "single", and so on.
+
+def _term_pattern(term):
+    return re.compile(
+        r"(?<![a-z0-9])"
+        + re.escape(term)
+        + r"(?:es|s)?(?![a-z0-9])"
+    )
+
+
+TOPIC_PATTERNS = {
+    subject: {
+        topic: [_term_pattern(word) for word in words]
+        for topic, words in topics.items()
+    }
+    for subject, topics in TOPICS.items()
+}
+
+
 # ============================================================
 # TEXT UTILITIES
 # ============================================================
@@ -424,15 +445,15 @@ class Corpus:
             )
         ).lower()
 
-        for subject in TOPICS:
+        for subject in TOPIC_PATTERNS:
 
-            for topic_words in TOPICS[
+            for patterns in TOPIC_PATTERNS[
                 subject
             ].values():
 
                 if any(
-                    word in text
-                    for word in topic_words
+                    pattern.search(text)
+                    for pattern in patterns
                 ):
                     return subject
 
@@ -455,15 +476,16 @@ class Corpus:
 
         scores = {}
 
-        for topic, words in TOPICS[
-            subject
-        ].items():
+        for topic, patterns in TOPIC_PATTERNS.get(
+            subject,
+            {},
+        ).items():
 
             score = 0
 
-            for word in words:
+            for pattern in patterns:
 
-                if word in text:
+                if pattern.search(text):
                     score += 1
 
             if score:

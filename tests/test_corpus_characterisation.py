@@ -83,17 +83,54 @@ def test_primary_topic_unknown_when_no_keyword_matches(sample_corpus):
     assert sample_corpus.primary_topic(record) == "unknown"
 
 
-def test_known_bug_substring_matching_gives_false_topic_matches(sample_corpus):
-    # "ion" is a keyword of chemistry/qualitative_analysis and is matched as a
-    # SUBSTRING, so the word "question" scores for it.
-    record = make_record("Which question is this", subject="chemistry")
-    assert sample_corpus.topic_scores(record) == {"qualitative_analysis": 1}
+# Topic keywords must match whole words (an optional plural is allowed).
+# Regression for the substring bug: "ion" matched inside "question", "ap"
+# inside "graph", "sin" inside "single", "test" inside "latest", ...
+
+@pytest.mark.parametrize(
+    "text, subject, wrong_topic",
+    [
+        ("Which question is this", "chemistry", "qualitative_analysis"),
+        ("Sketch the graph shown", "mathematics", "sequences_series"),
+        ("A single line is drawn", "mathematics", "trigonometry"),
+        ("What is the latest finding", "chemistry", "qualitative_analysis"),
+        ("Generate a list of names", "chemistry", "kinetics"),
+        ("Name the phosphorus compound", "chemistry", "acids_bases"),
+    ],
+)
+def test_topic_keywords_do_not_match_inside_other_words(
+    sample_corpus, text, subject, wrong_topic
+):
+    record = make_record(text, subject=subject)
+
+    assert wrong_topic not in sample_corpus.topic_scores(record)
 
 
-def test_known_bug_substring_matching_ap_inside_graph(sample_corpus):
-    # "ap" (arithmetic progression) is matched inside "graph".
-    record = make_record("Sketch the graph shown", subject="mathematics")
-    assert "sequences_series" in sample_corpus.topic_scores(record)
+def test_topic_keywords_still_match_whole_words_and_plurals(sample_corpus):
+    record = make_record("Identify the ions present using a test", subject="chemistry")
+
+    assert sample_corpus.topic_scores(record) == {"qualitative_analysis": 3}
+
+
+def test_multi_word_topic_keywords_match_as_phrases(sample_corpus):
+    record = make_record(
+        "Find the standard deviation of the data set", subject="mathematics"
+    )
+
+    assert sample_corpus.topic_scores(record) == {"probability_statistics": 1}
+
+
+def test_hyphenated_and_short_keywords_match_as_words(sample_corpus):
+    assert sample_corpus.topic_scores(
+        make_record("State the half-life of radium", subject="physics")
+    ) == {"nuclear_physics": 1}
+    assert sample_corpus.topic_scores(
+        make_record("Calculate the pH of the solution", subject="chemistry")
+    ) == {"acids_bases": 1}
+
+
+def test_subject_of_keyword_fallback_ignores_substrings(sample_corpus):
+    assert sample_corpus.subject_of({"question_text": "Sketch the graph shown"}) is None
 
 
 # ------------------------------------------------------------------ retrieval
@@ -238,3 +275,14 @@ def test_subject_and_topic_are_not_recomputed_per_query(sample_corpus, monkeypat
     sample_corpus.pattern_profile(subject="physics")
 
     assert calls == {"subject": 0, "topic": 0}
+
+
+def test_record_with_an_unknown_subject_does_not_break_loading(tmp_path):
+    # Subject/topic are computed at load time, so an unexpected metadata
+    # subject must degrade to "unknown" rather than crash the whole app.
+    records = [make_record("Name the capital city of France please.", subject="geography")]
+
+    corpus = Corpus(write_jsonl(tmp_path / "r.jsonl", records))
+
+    assert corpus.subjects == ["geography"]
+    assert corpus.topics == ["unknown"]
