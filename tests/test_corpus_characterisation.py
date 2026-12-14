@@ -1,0 +1,198 @@
+"""Characterisation tests: pin the CURRENT behaviour of src/ai/quiz_ai.Corpus.
+
+Tests named ``test_known_bug_*`` pin behaviour that is wrong on purpose, so
+that the fix commits show up as a deliberate change to the test.
+"""
+
+import math
+
+import pytest
+
+from src.ai import quiz_ai
+from src.ai.quiz_ai import Corpus, clean, tokenize
+from tests.helpers import make_record, write_jsonl
+
+
+# ---------------------------------------------------------------- text utils
+
+def test_tokenize_lowercases_and_keeps_hyphen_and_apostrophe_words():
+    assert tokenize("Newton's half-life 2x") == ["newton's", "half-life", "2x"]
+
+
+def test_tokenize_empty_inputs():
+    assert tokenize("") == []
+    assert tokenize(None) == []
+
+
+def test_clean_collapses_whitespace_and_handles_none():
+    assert clean("  a \n b\t c ") == "a b c"
+    assert clean(None) == ""
+
+
+# -------------------------------------------------------------------- loading
+
+def test_loading_skips_blank_lines_and_very_short_questions(tmp_path):
+    path = tmp_path / "r.jsonl"
+    records = [
+        make_record("Too short", "x"),
+        make_record("This question is long enough to keep.", "y"),
+    ]
+    write_jsonl(path, records)
+    with path.open("a", encoding="utf-8") as file:
+        file.write("\n   \n")
+
+    corpus = Corpus(path)
+
+    assert [r["question_text"] for r in corpus.records] == [
+        "This question is long enough to keep."
+    ]
+
+
+def test_loading_missing_file_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        Corpus(tmp_path / "nope.jsonl")
+
+
+# ------------------------------------------------------------------- metadata
+
+def test_subject_of_prefers_metadata_and_lowercases(sample_corpus):
+    record = make_record("anything long enough here", subject="Physics")
+    assert sample_corpus.subject_of(record) == "physics"
+
+
+def test_subject_of_falls_back_to_keywords_when_metadata_missing(sample_corpus):
+    record = {"question_text": "Calculate the velocity of the moving body."}
+    assert sample_corpus.subject_of(record) == "physics"
+    assert sample_corpus.subject_of({"question_text": "Name the enzyme in saliva"}) == "biology"
+
+
+def test_subject_of_is_none_when_nothing_matches(sample_corpus):
+    assert sample_corpus.subject_of({"question_text": "zzz qqq"}) is None
+
+
+def test_primary_topic_picks_highest_scoring_topic(sample_corpus):
+    record = make_record(
+        "Differentiate the function and find the stationary point gradient.",
+        subject="mathematics",
+    )
+    assert sample_corpus.primary_topic(record) == "calculus"
+
+
+def test_primary_topic_unknown_when_no_keyword_matches(sample_corpus):
+    record = make_record("zzz qqq xxx yyy www", subject="biology")
+    assert sample_corpus.primary_topic(record) == "unknown"
+
+
+def test_known_bug_substring_matching_gives_false_topic_matches(sample_corpus):
+    # "ion" is a keyword of chemistry/qualitative_analysis and is matched as a
+    # SUBSTRING, so the word "question" scores for it.
+    record = make_record("Which question is this", subject="chemistry")
+    assert sample_corpus.topic_scores(record) == {"qualitative_analysis": 1}
+
+
+def test_known_bug_substring_matching_ap_inside_graph(sample_corpus):
+    # "ap" (arithmetic progression) is matched inside "graph".
+    record = make_record("Sketch the graph shown", subject="mathematics")
+    assert "sequences_series" in sample_corpus.topic_scores(record)
+
+
+# ------------------------------------------------------------------ retrieval
+
+def test_retrieve_ranks_best_lexical_match_first(sample_corpus):
+    results = sample_corpus.retrieve("newton first law motion", k=3)
+
+    assert results[0]["question_id"] == "p1"
+    scores = [r["_retrieval_score"] for r in results]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_retrieve_adds_annotations_without_mutating_corpus(sample_corpus):
+    results = sample_corpus.retrieve("lens optics", k=1)
+
+    assert results[0]["_subject"] == "physics"
+    assert results[0]["_topic"] == "optics"
+    assert "_retrieval_score" in results[0]
+    assert "_retrieval_score" not in sample_corpus.records[2]
+
+
+def test_retrieve_filters_by_subject(sample_corpus):
+    results = sample_corpus.retrieve("name state calculate", k=10, subject="biology")
+
+    assert results
+    assert {r["_subject"] for r in results} == {"biology"}
+
+
+def test_retrieve_filters_by_question_type(sample_corpus):
+    results = sample_corpus.retrieve(
+        "name", k=10, question_type="speed_race"
+    )
+
+    assert {r["question_id"] for r in results} == {"p3", "b2"}
+
+
+def test_retrieve_treats_missing_question_type_as_standard(tmp_path):
+    record = make_record("A long enough untyped question about force.")
+    record["question_type"] = None
+    corpus = Corpus(write_jsonl(tmp_path / "r.jsonl", [record]))
+
+    assert corpus.retrieve("force", question_type="standard")
+    assert corpus.retrieve("force", question_type="riddle") == []
+
+
+def test_retrieve_empty_query_returns_nothing(sample_corpus):
+    assert sample_corpus.retrieve("") == []
+    assert sample_corpus.retrieve("   ") == []
+
+
+def test_retrieve_respects_k(sample_corpus):
+    assert len(sample_corpus.retrieve("the", k=2)) <= 2
+
+
+def test_known_bug_problem_of_the_day_alias_retrieves_nothing(tmp_path):
+    # The Streamlit app sends "problem_of_the_day"; the corpus stores
+    # "problem_of_day". The mismatch silently returns zero examples.
+    records = [
+        make_record(
+            "Find the value of x if two x plus three equals seven.",
+            "2", subject="mathematics", question_type="problem_of_day",
+        )
+    ]
+    corpus = Corpus(write_jsonl(tmp_path / "r.jsonl", records))
+
+    assert corpus.retrieve("find value", question_type="problem_of_day")
+    assert corpus.retrieve("find value", question_type="problem_of_the_day") == []
+
+
+# ------------------------------------------------------------ pattern profile
+
+def test_pattern_profile_counts_and_scores(sample_corpus):
+    profile = sample_corpus.pattern_profile(subject="physics")
+
+    by_topic = {row["topic"]: row for row in profile}
+    mechanics = by_topic["mechanics"]
+
+    assert mechanics["frequency"] == 2
+    assert mechanics["years_seen"] == [2019, 2020]
+    assert mechanics["recurrence"] == 2
+    # frequency_score + recurrence + recent_count * 1.5
+    expected = round(math.log1p(2) + 2 + 2 * 1.5, 3)
+    assert mechanics["forecast_score"] == expected
+
+
+def test_pattern_profile_sorted_by_score_descending(sample_corpus):
+    profile = sample_corpus.pattern_profile(subject="physics")
+    scores = [row["forecast_score"] for row in profile]
+
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_pattern_profile_empty_when_no_records_match(sample_corpus):
+    assert sample_corpus.pattern_profile(subject="geography") == []
+
+
+def test_pattern_profile_filters_by_question_type(sample_corpus):
+    profile = sample_corpus.pattern_profile(
+        subject="physics", question_type="speed_race"
+    )
+
+    assert [row["topic"] for row in profile] == ["optics"]

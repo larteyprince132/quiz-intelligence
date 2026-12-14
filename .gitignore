@@ -22,3 +22,6 @@ data/processed/*
 *.log
 .DS_Store
 Thumbs.db
+# test / tooling artefacts
+.pytest_cache/
+backups/

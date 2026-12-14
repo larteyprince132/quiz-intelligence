@@ -1,0 +1,192 @@
+"""Characterisation tests for the Gemini caller and question generation.
+
+No network access and no API key are needed: the client is faked.
+"""
+
+import json
+
+import pytest
+
+from src.ai import quiz_ai
+
+
+class FakeResponse:
+    def __init__(self, text):
+        self.text = text
+
+
+class FakeClient:
+    """Replays a scripted list of outcomes (text or Exception)."""
+
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.calls = []
+        self.models = self
+
+    def generate_content(self, model, contents, config=None):
+        self.calls.append(model)
+        outcome = self.outcomes.pop(0) if self.outcomes else self.outcomes_default
+        if isinstance(outcome, Exception):
+            raise outcome
+        return FakeResponse(outcome)
+
+    outcomes_default = '{"questions": []}'
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    recorded = []
+    monkeypatch.setattr(quiz_ai.time, "sleep", lambda s: recorded.append(s))
+    return recorded
+
+
+def use_client(monkeypatch, client):
+    monkeypatch.setattr(quiz_ai, "get_client", lambda: client)
+    return client
+
+
+# ----------------------------------------------------------------- get_client
+
+def test_get_client_requires_api_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
+        quiz_ai.get_client()
+
+
+# ---------------------------------------------------------------- call_gemini
+
+def test_call_gemini_returns_parsed_json(monkeypatch, sleeps):
+    client = use_client(monkeypatch, FakeClient(['{"questions": [1]}']))
+
+    assert quiz_ai.call_gemini("prompt") == {"questions": [1]}
+    assert client.calls == [quiz_ai.FALLBACK_MODELS[0]]
+
+
+def test_call_gemini_extracts_json_object_from_surrounding_text(monkeypatch, sleeps):
+    use_client(monkeypatch, FakeClient(['Sure! {"a": 1} Hope that helps.']))
+
+    assert quiz_ai.call_gemini("prompt") == {"a": 1}
+
+
+def test_call_gemini_retries_transient_error_with_backoff(monkeypatch, sleeps):
+    client = use_client(
+        monkeypatch,
+        FakeClient([Exception("503 UNAVAILABLE"), Exception("503 UNAVAILABLE"), '{"ok": true}']),
+    )
+
+    assert quiz_ai.call_gemini("prompt") == {"ok": True}
+    assert sleeps == [1, 2]
+    assert len(client.calls) == 3
+    assert set(client.calls) == {quiz_ai.FALLBACK_MODELS[0]}
+
+
+def test_call_gemini_falls_back_to_next_model_after_three_failures(monkeypatch, sleeps):
+    outcomes = [Exception("429 quota")] * 3 + ['{"ok": 1}']
+    client = use_client(monkeypatch, FakeClient(outcomes))
+
+    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
+    assert client.calls[:3] == [quiz_ai.FALLBACK_MODELS[0]] * 3
+    assert client.calls[3] == quiz_ai.FALLBACK_MODELS[1]
+
+
+def test_call_gemini_raises_non_retryable_error_immediately(monkeypatch, sleeps):
+    client = use_client(monkeypatch, FakeClient([ValueError("API key not valid")]))
+
+    with pytest.raises(ValueError):
+        quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 1
+    assert sleeps == []
+
+
+def test_call_gemini_gives_up_after_all_models_fail(monkeypatch, sleeps):
+    client = use_client(monkeypatch, FakeClient([Exception("500 boom")] * 99))
+
+    with pytest.raises(RuntimeError, match="All Gemini models failed"):
+        quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
+
+
+def test_known_bug_invalid_json_is_not_retried(monkeypatch, sleeps):
+    # A malformed model reply aborts the whole call instead of retrying.
+    client = use_client(monkeypatch, FakeClient(["not json at all", '{"ok": 1}']))
+
+    with pytest.raises(RuntimeError, match="invalid JSON"):
+        quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 1
+
+
+def test_known_bug_retryability_is_decided_by_digits_in_error_text(monkeypatch, sleeps):
+    # "5000" contains "500", so a non-transient error is treated as retryable.
+    client = use_client(
+        monkeypatch,
+        FakeClient([Exception("Invalid argument: max 5000 items")] * 99),
+    )
+
+    with pytest.raises(RuntimeError, match="All Gemini models failed"):
+        quiz_ai.call_gemini("prompt")
+
+    assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
+
+
+def test_known_bug_array_embedded_in_text_is_not_extracted(monkeypatch, sleeps):
+    use_client(monkeypatch, FakeClient(['Here: [{"q": 1}, {"q": 2}]']))
+
+    with pytest.raises(json.JSONDecodeError):
+        quiz_ai.call_gemini("prompt")
+
+
+# ----------------------------------------------------------- generate_questions
+
+@pytest.fixture
+def captured_generation(monkeypatch, tmp_path, sample_corpus):
+    prompts = []
+
+    def fake_call(prompt):
+        prompts.append(prompt)
+        return {"questions": [{"question": "Q?", "answer": "A", "topic": "mechanics"}]}
+
+    monkeypatch.setattr(quiz_ai, "call_gemini", fake_call)
+    monkeypatch.setattr(quiz_ai, "OUTPUT_DIR", tmp_path / "ai_outputs")
+    return prompts
+
+
+def test_generate_questions_builds_prompt_from_retrieved_examples(
+    sample_corpus, captured_generation
+):
+    output = quiz_ai.generate_questions(
+        sample_corpus, subject="physics", question_type="standard", count=3, topic="force"
+    )
+
+    prompt = captured_generation[0]
+    assert "TARGET SUBJECT:\nphysics" in prompt
+    assert "NUMBER OF QUESTIONS:\n3" in prompt
+    assert "Newton's first law" in prompt
+    assert output["mode"] == "generation"
+    assert output["result"]["questions"][0]["question"] == "Q?"
+    assert output["historical_examples"], "provenance of examples is returned"
+
+
+def test_generate_questions_records_example_sources(sample_corpus, captured_generation):
+    output = quiz_ai.generate_questions(
+        sample_corpus, subject="physics", question_type="standard", count=1
+    )
+
+    for example in output["historical_examples"]:
+        assert set(example) == {"question", "answer", "source"}
+
+
+def test_known_bug_generation_output_file_is_shared_and_overwritten(
+    sample_corpus, captured_generation, tmp_path
+):
+    quiz_ai.generate_questions(sample_corpus, "physics", "standard", 1, topic="force")
+    quiz_ai.generate_questions(sample_corpus, "biology", "standard", 1, topic="cell")
+
+    files = sorted(p.name for p in (tmp_path / "ai_outputs").iterdir())
+    assert files == ["latest_generation.json"]
+
+    saved = json.loads((tmp_path / "ai_outputs" / "latest_generation.json").read_text("utf-8"))
+    assert saved["subject"] == "biology", "first generation was silently overwritten"
