@@ -1,4 +1,6 @@
 import time
+import uuid
+from datetime import datetime, timezone
 from google.genai.errors import ServerError
 from pathlib import Path
 from collections import Counter, defaultdict
@@ -965,6 +967,74 @@ def call_gemini(prompt):
         f"\nLast error: {last_error}"
     )
 # ============================================================
+# OUTPUT FILES
+# ============================================================
+
+def _write_json_atomic(path, data):
+    """Write JSON so readers never see a half-written file."""
+
+    temp_path = path.with_name(
+        f".{path.name}.{uuid.uuid4().hex}.tmp"
+    )
+
+    with temp_path.open(
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    os.replace(
+        temp_path,
+        path,
+    )
+
+
+def save_output(mode, output):
+    """Persist one AI result.
+
+    Every run gets its own immutable file, so concurrent users can no longer
+    overwrite each other. ``latest_<mode>.json`` is still updated (atomically)
+    for anything that reads the newest result.
+    """
+
+    OUTPUT_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    stamp = datetime.now(
+        timezone.utc
+    ).strftime("%Y%m%dT%H%M%S%fZ")
+
+    unique_path = (
+        OUTPUT_DIR
+        / f"{mode}_{stamp}_{uuid.uuid4().hex[:8]}.json"
+    )
+
+    output["output_path"] = str(
+        unique_path
+    )
+
+    _write_json_atomic(
+        unique_path,
+        output,
+    )
+
+    _write_json_atomic(
+        OUTPUT_DIR / f"latest_{mode}.json",
+        output,
+    )
+
+    return output
+
+
+# ============================================================
 # GENERATION
 # ============================================================
 
@@ -1085,11 +1155,6 @@ Return ONLY valid JSON with this structure:
 
     result = call_gemini(prompt)
 
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
     output = {
         "mode": "generation",
         "subject": subject,
@@ -1113,24 +1178,10 @@ Return ONLY valid JSON with this structure:
         "result": result,
     }
 
-    output_path = (
-        OUTPUT_DIR
-        / "latest_generation.json"
+    return save_output(
+        "generation",
+        output,
     )
-
-    with output_path.open(
-        "w",
-        encoding="utf-8",
-    ) as file:
-
-        json.dump(
-            output,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-    return output
 
 
 # ============================================================
@@ -1259,11 +1310,6 @@ Return exactly {count} forecast candidates.
 
     result = call_gemini(prompt)
 
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
     output = {
         "mode": "forecast",
         "subject": subject,
@@ -1272,24 +1318,10 @@ Return exactly {count} forecast candidates.
         "result": result,
     }
 
-    output_path = (
-        OUTPUT_DIR
-        / "latest_forecast.json"
+    return save_output(
+        "forecast",
+        output,
     )
-
-    with output_path.open(
-        "w",
-        encoding="utf-8",
-    ) as file:
-
-        json.dump(
-            output,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-    return output
 
 
 # ============================================================

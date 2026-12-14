@@ -179,17 +179,53 @@ def test_generate_questions_records_example_sources(sample_corpus, captured_gene
         assert set(example) == {"question", "answer", "source"}
 
 
-def test_known_bug_generation_output_file_is_shared_and_overwritten(
+def test_each_generation_gets_its_own_output_file(
     sample_corpus, captured_generation, tmp_path
 ):
-    quiz_ai.generate_questions(sample_corpus, "physics", "standard", 1, topic="force")
-    quiz_ai.generate_questions(sample_corpus, "biology", "standard", 1, topic="cell")
+    # Regression: every generation used to overwrite one shared
+    # latest_generation.json, so concurrent users lost each other's output.
+    first = quiz_ai.generate_questions(sample_corpus, "physics", "standard", 1, topic="force")
+    second = quiz_ai.generate_questions(sample_corpus, "biology", "standard", 1, topic="cell")
 
-    files = sorted(p.name for p in (tmp_path / "ai_outputs").iterdir())
-    assert files == ["latest_generation.json"]
+    assert first["output_path"] != second["output_path"]
 
-    saved = json.loads((tmp_path / "ai_outputs" / "latest_generation.json").read_text("utf-8"))
-    assert saved["subject"] == "biology", "first generation was silently overwritten"
+    saved = {
+        json.loads(open(o["output_path"], encoding="utf-8").read())["subject"]
+        for o in (first, second)
+    }
+    assert saved == {"physics", "biology"}
+
+
+def test_latest_generation_file_still_points_at_the_newest_output(
+    sample_corpus, captured_generation, tmp_path
+):
+    quiz_ai.generate_questions(sample_corpus, "physics", "standard", 1)
+    quiz_ai.generate_questions(sample_corpus, "biology", "standard", 1)
+
+    latest = json.loads((tmp_path / "ai_outputs" / "latest_generation.json").read_text("utf-8"))
+    assert latest["subject"] == "biology"
+    assert not list((tmp_path / "ai_outputs").glob("*.tmp")), "no temp files left behind"
+
+
+def test_concurrent_generations_do_not_clobber_each_other(
+    sample_corpus, captured_generation, tmp_path
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    subjects = ["physics", "mathematics", "biology", "chemistry"] * 3
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        outputs = list(pool.map(
+            lambda subject: quiz_ai.generate_questions(sample_corpus, subject, "standard", 1),
+            subjects,
+        ))
+
+    paths = {o["output_path"] for o in outputs}
+    assert len(paths) == len(subjects)
+    for output in outputs:
+        saved = json.loads(open(output["output_path"], encoding="utf-8").read())
+        assert saved["subject"] == output["subject"]
+    json.loads((tmp_path / "ai_outputs" / "latest_generation.json").read_text("utf-8"))
 
 
 # --------------------------------------------------------------------- forecast
@@ -215,6 +251,7 @@ def test_forecast_prompt_uses_pattern_profile_and_recent_examples(
     assert output["mode"] == "forecast"
     assert [row["topic"] for row in output["pattern_profile"]][0] == "mechanics"
     assert (tmp_path / "ai_outputs" / "latest_forecast.json").exists()
+    assert output["output_path"].startswith(str(tmp_path / "ai_outputs" / "forecast_"))
 
 
 def test_generate_questions_normalises_question_type_alias(sample_corpus, captured_generation):
