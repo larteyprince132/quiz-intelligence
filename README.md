@@ -1,0 +1,109 @@
+# Quiz Intelligence
+
+An NSMQ (National Science & Maths Quiz) preparation tool. It turns a corpus of
+historical NSMQ questions into searchable data, topic statistics and
+AI-generated practice questions, delivered through a Streamlit app.
+
+Subjects: mathematics, physics, chemistry, biology.
+Formats: standard, speed race, problem of the day, riddle, true/false.
+
+> Status: **Phase 0 (stabilise)** is complete. See "Known limitations" below.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+export GEMINI_API_KEY=your-key                          # PowerShell: $env:GEMINI_API_KEY="your-key"
+streamlit run app.py
+```
+
+The app needs the processed question corpus
+(`data/processed/question_records_v3.jsonl`). It is **not** stored in git
+(`data/processed/*` is ignored). If it is missing the app starts and tells you
+where it looked.
+
+The AI engine can also be used from the command line:
+
+```bash
+python -m src.ai.quiz_ai search "newton first law" --count 5
+python -m src.ai.quiz_ai generate --subject physics --type riddle --count 5
+python -m src.ai.quiz_ai forecast --subject chemistry
+```
+
+## Configuration (environment variables)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | – | API key for the (current) Gemini engine |
+| `QI_RAW_ROOT` | `C:\Users\Prince\Downloads\SMQ BIBLES` | folder with the raw NSMQ files |
+| `QI_SAMPLE_DOCX` | a sample under the raw root | one `.docx` used by the inspector scripts |
+| `QI_DATA_DIR` | `data` | data directory |
+| `QI_CORPUS_PATH` | `<data>/processed/question_records_v3.jsonl` | the question corpus |
+
+Never commit keys: `.env` files are git-ignored.
+
+## Building the corpus (pipeline)
+
+Run from the repository root, in this order (each step's inputs and outputs
+are what the scripts read and write; later steps need earlier outputs):
+
+| Step | Command | Writes |
+|---|---|---|
+| 1 | `python -m src.ingestion.inventory` | `data/raw_inventory.csv` |
+| 2 | `python -m src.ingestion.archive_inventory` | `data/archive_inventory.csv` |
+| 3 | `python -m src.ingestion.unified_inventory` | `data/unified_corpus.csv`, `data/cross_source_duplicates.csv` |
+| 4 | `python -m src.ingestion.batch_extract_docx` | `data/processed/documents/*.json` |
+| 5 | `python -m src.parsing.segment_v2 --all` | `data/processed/question_records_v2.jsonl` |
+| 6 | `python -m src.processing.deduplicate_questions` | `data/processed/question_records_v3.jsonl` (+ duplicate and answer-conflict reports) |
+
+Optional reports: `src.ingestion.deduplicate`, `src.ingestion.analyze_inventory`,
+`src.ingestion.corpus_report`.
+
+**Steps 5 and 6 overwrite their outputs.** Back up first:
+
+```bash
+python -m src.tools.backup_data            # copies data/ to backups/data-<UTC stamp>/ with a SHA-256 manifest
+python -m src.tools.backup_data --verify backups/data-20260101T000000Z
+```
+
+`backups/` is git-ignored. Every question record keeps its provenance
+(source documents, blocks and metadata variants), so please keep it.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests use only synthetic data and need no API key or network. Tests named
+`test_known_*` document behaviour that is wrong on purpose and is awaiting a
+decision.
+
+## Layout
+
+```
+app.py                      Streamlit app
+src/ai/quiz_ai.py           corpus + BM25 retrieval, pattern profile, Gemini calls
+src/grading.py              local answer grading
+src/constants.py            subjects and question types (single source of truth)
+src/config.py               paths (environment-overridable)
+src/ingestion/              inventory, deduplication and .docx extraction
+src/parsing/segment_v2.py   question segmentation (current)
+src/processing/             question-level deduplication
+src/tools/backup_data.py    verifiable data backup
+tests/                      pytest suite
+```
+
+## Known limitations
+
+* `.doc` and PDF sources are inventoried but not yet extracted (only `.docx`).
+* Topic tagging is keyword based (whole-word) and will be replaced by a proper
+  taxonomy.
+* The segmenter treats any line beginning with "A…" as an answer line, which can
+  drop wrapped question text (documented by a `test_known_bug_*` test).
+* Grading is case-insensitive, so `Co` and `CO` compare equal.
+* Legacy scripts kept pending review: `src/parsing/segment_questions.py` (v1,
+  superseded by `segment_v2.py`) and the `inspect_*` / `sample_docx_inspector`
+  scripts.
