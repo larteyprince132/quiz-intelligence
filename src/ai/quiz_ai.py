@@ -8,21 +8,23 @@ import json
 import math
 import os
 import re
+import sys
 
-from src.constants import (
+# Allow `python src/ai/quiz_ai.py ...` as well as `python -m src.ai.quiz_ai`:
+# make the repository root importable.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src import config  # noqa: E402
+from src.constants import (  # noqa: E402
     QUESTION_TYPES,
     SUBJECTS,
     normalize_question_type,
 )
 
 
-CORPUS = Path(
-    "data/processed/question_records_v3.jsonl"
-)
+CORPUS = config.CORPUS_PATH
 
-OUTPUT_DIR = Path(
-    "data/processed/ai_outputs"
-)
+OUTPUT_DIR = config.AI_OUTPUT_DIR
 
 MODEL = "gemini-3.7-flash"
 

@@ -5,11 +5,17 @@ import hashlib
 import json
 import posixpath
 
+import sys
+from pathlib import Path
 
-RAW_FILE = Path(
-    r"C:\Users\Prince\Downloads\SMQ BIBLES\SMQ BIBLES"
-    r"\2018 Eastern Regional Contests\CONTEST 1.docx"
-)
+# Allow launching this file directly (python path/to/script.py) as well as
+# with `python -m`: make the repository root importable.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src import config  # noqa: E402
+
+
+RAW_FILE = config.SAMPLE_DOCX
 
 OUTPUT_DIR = Path("data/processed/documents")
 

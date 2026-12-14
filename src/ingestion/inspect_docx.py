@@ -2,11 +2,17 @@ from pathlib import Path
 from zipfile import ZipFile
 import xml.etree.ElementTree as ET
 
+import sys
+from pathlib import Path
 
-FILE = Path(
-    r"C:\Users\Prince\Downloads\SMQ BIBLES\SMQ BIBLES"
-    r"\2018 Eastern Regional Contests\CONTEST 1.docx"
-)
+# Allow launching this file directly (python path/to/script.py) as well as
+# with `python -m`: make the repository root importable.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src import config  # noqa: E402
+
+
+FILE = config.SAMPLE_DOCX
 
 WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
