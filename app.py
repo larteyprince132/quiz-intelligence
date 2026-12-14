@@ -190,15 +190,26 @@ if start_button:
 
         st.stop()
 
-    with st.spinner("🧠 Generating your quiz..."):
+    try:
 
-        result = generate_questions(
-            corpus,
-            subject=subject,
-            question_type=quiz_type,
-            count=question_count,
-            topic=topic if topic.strip() else None,
+        with st.spinner("🧠 Generating your quiz..."):
+
+            result = generate_questions(
+                corpus,
+                subject=subject,
+                question_type=quiz_type,
+                count=question_count,
+                topic=topic if topic.strip() else None,
+            )
+
+    except Exception as error:
+
+        st.error(
+            "Sorry, we could not generate your quiz right now.\n\n"
+            f"{error}"
         )
+
+        st.stop()
 
     # -----------------------------------------------------
     # Extract questions

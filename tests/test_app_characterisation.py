@@ -265,3 +265,29 @@ def test_script_tags_in_topic_names_cannot_reach_the_page(app, monkeypatch):
     assert topic_cards(app)
     assert not any("<script>" in card for card in topic_cards(app))
     assert any("&lt;script&gt;" in card for card in topic_cards(app))
+
+
+# ------------------------------------------------------- generation failures
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("GEMINI_API_KEY is not set."),
+        RuntimeError("All Gemini models failed. Last error: 503"),
+        ValueError("something unexpected"),
+    ],
+)
+def test_generation_failure_shows_a_message_not_a_traceback(app, monkeypatch, error):
+    def failing_generate(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(quiz_ai, "generate_questions", failing_generate)
+    st.cache_resource.clear()
+
+    start(app)
+
+    assert not app.exception
+    shown = " ".join(e.value for e in app.error)
+    assert "could not generate" in shown.lower()
+    assert str(error) in shown
+    assert app.session_state["quiz_started"] is False
