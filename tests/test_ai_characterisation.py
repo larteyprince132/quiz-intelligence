@@ -215,3 +215,12 @@ def test_forecast_prompt_uses_pattern_profile_and_recent_examples(
     assert output["mode"] == "forecast"
     assert [row["topic"] for row in output["pattern_profile"]][0] == "mechanics"
     assert (tmp_path / "ai_outputs" / "latest_forecast.json").exists()
+
+
+def test_generate_questions_normalises_question_type_alias(sample_corpus, captured_generation):
+    output = quiz_ai.generate_questions(
+        sample_corpus, subject="physics", question_type="speed race", count=1
+    )
+
+    assert "TARGET QUESTION TYPE:\nspeed_race" in captured_generation[0]
+    assert output["question_type"] == "speed_race"

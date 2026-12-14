@@ -148,9 +148,9 @@ def test_retrieve_respects_k(sample_corpus):
     assert len(sample_corpus.retrieve("the", k=2)) <= 2
 
 
-def test_known_bug_problem_of_the_day_alias_retrieves_nothing(tmp_path):
-    # The Streamlit app sends "problem_of_the_day"; the corpus stores
-    # "problem_of_day". The mismatch silently returns zero examples.
+def test_retrieve_accepts_the_problem_of_the_day_alias(tmp_path):
+    # Regression: the app used to send "problem_of_the_day" while the corpus
+    # stores "problem_of_day", which silently returned zero examples.
     records = [
         make_record(
             "Find the value of x if two x plus three equals seven.",
@@ -160,7 +160,22 @@ def test_known_bug_problem_of_the_day_alias_retrieves_nothing(tmp_path):
     corpus = Corpus(write_jsonl(tmp_path / "r.jsonl", records))
 
     assert corpus.retrieve("find value", question_type="problem_of_day")
-    assert corpus.retrieve("find value", question_type="problem_of_the_day") == []
+    assert corpus.retrieve("find value", question_type="problem_of_the_day")
+
+
+def test_pattern_profile_accepts_the_problem_of_the_day_alias(tmp_path):
+    records = [
+        make_record(
+            "Differentiate x squared and find the gradient at the stationary point.",
+            "2x", subject="mathematics", question_type="problem_of_day",
+        )
+    ]
+    corpus = Corpus(write_jsonl(tmp_path / "r.jsonl", records))
+
+    canonical = corpus.pattern_profile(question_type="problem_of_day")
+
+    assert [row["topic"] for row in canonical] == ["calculus"]
+    assert corpus.pattern_profile(question_type="problem_of_the_day") == canonical
 
 
 # ------------------------------------------------------------ pattern profile

@@ -93,11 +93,19 @@ def test_start_quiz_requests_generation_with_sidebar_settings(app, generate_call
     assert app.subheader[0].value == "Capital of France?"
 
 
-def test_known_bug_app_sends_problem_of_the_day_which_corpus_does_not_know(app, generate_calls):
-    app.sidebar.selectbox[1].select("problem_of_the_day")
+def test_app_sends_the_corpus_name_for_problem_of_the_day(app, generate_calls):
+    # Regression: the app used to send "problem_of_the_day", which the corpus
+    # (and the segmenter) call "problem_of_day".
+    app.sidebar.selectbox[1].select("problem_of_day")
     start(app)
 
-    assert generate_calls[0]["question_type"] == "problem_of_the_day"
+    assert generate_calls[0]["question_type"] == "problem_of_day"
+
+
+def test_quiz_type_options_are_the_canonical_corpus_types(app):
+    assert list(app.sidebar.selectbox[1].options) == [
+        "standard", "speed_race", "problem_of_day", "riddle", "true_false",
+    ]
 
 
 def test_correct_answer_is_case_and_whitespace_insensitive(app):

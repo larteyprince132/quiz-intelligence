@@ -1,5 +1,6 @@
 import streamlit as st
 from src.ai.quiz_ai import Corpus, generate_questions
+from src.constants import QUESTION_TYPES, SUBJECTS
 
 
 # =========================================================
@@ -118,12 +119,7 @@ with st.sidebar:
 
     subject = st.selectbox(
         "Subject",
-        [
-            "mathematics",
-            "physics",
-            "chemistry",
-            "biology",
-        ],
+        list(SUBJECTS),
     )
 
     topic = st.text_input(
@@ -133,13 +129,7 @@ with st.sidebar:
 
     quiz_type = st.selectbox(
         "Quiz Type",
-        [
-            "standard",
-            "speed_race",
-            "problem_of_the_day",
-            "riddle",
-            "true_false",
-        ],
+        list(QUESTION_TYPES),
     )
 
     question_count = st.slider(

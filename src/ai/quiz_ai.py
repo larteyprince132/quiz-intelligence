@@ -12,6 +12,12 @@ import sys
 from google import genai
 from google.genai import types
 
+from src.constants import (
+    QUESTION_TYPES,
+    SUBJECTS,
+    normalize_question_type,
+)
+
 
 CORPUS = Path(
     "data/processed/question_records_v3.jsonl"
@@ -491,6 +497,10 @@ class Corpus:
         question_type=None,
     ):
 
+        question_type = normalize_question_type(
+            question_type
+        )
+
         query_tokens = tokenize(
             query
         )
@@ -629,6 +639,10 @@ class Corpus:
         subject=None,
         question_type=None,
     ):
+
+        question_type = normalize_question_type(
+            question_type
+        )
 
         topic_counts = Counter()
         topic_years = defaultdict(
@@ -940,10 +954,14 @@ def generate_questions(
     topic=None,
 ):
 
+    question_type = normalize_question_type(
+        question_type
+    )
+
     search_query = " ".join(
         [
             subject,
-            question_type,
+            question_type or "",
             topic or "",
         ]
     )
@@ -1103,6 +1121,10 @@ def forecast(
     question_type=None,
     count=10,
 ):
+
+    question_type = normalize_question_type(
+        question_type
+    )
 
     profile = corpus.pattern_profile(
         subject=subject,
@@ -1465,24 +1487,13 @@ def main():
     generate_parser.add_argument(
         "--subject",
         required=True,
-        choices=[
-            "mathematics",
-            "physics",
-            "chemistry",
-            "biology",
-        ],
+        choices=list(SUBJECTS),
     )
 
     generate_parser.add_argument(
         "--type",
         default="standard",
-        choices=[
-            "standard",
-            "riddle",
-            "true_false",
-            "speed_race",
-            "problem_of_day",
-        ],
+        choices=list(QUESTION_TYPES),
     )
 
     generate_parser.add_argument(
@@ -1505,12 +1516,7 @@ def main():
     forecast_parser.add_argument(
         "--subject",
         required=True,
-        choices=[
-            "mathematics",
-            "physics",
-            "chemistry",
-            "biology",
-        ],
+        choices=list(SUBJECTS),
     )
 
     forecast_parser.add_argument(
