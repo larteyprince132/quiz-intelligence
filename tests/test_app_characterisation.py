@@ -126,21 +126,52 @@ def test_wrong_answer_shows_correct_answer_and_explanation(app):
     assert [i.value for i in app.info] == ["**Explanation**\n\nIt is Paris."]
 
 
-def test_known_bug_grading_is_exact_string_match(app):
-    # A trailing full stop makes an obviously correct answer "wrong".
+def test_trailing_punctuation_does_not_make_a_correct_answer_wrong(app):
+    # Regression: grading used to be exact string match.
     start(app)
     answer(app, "Paris.")
 
-    assert [e.value for e in app.error] == ["Not quite."]
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
 
 
-def test_known_bug_equivalent_numeric_forms_are_marked_wrong(app):
+def test_numerically_equivalent_answers_are_marked_correct(app):
     start(app)
     answer(app, "Paris")
     button(app, "Next").click().run()
     answer(app, "4.0")
 
-    assert [e.value for e in app.error] == ["Not quite."]
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+
+
+def test_list_answers_are_accepted_in_any_order(app):
+    start(app)
+    answer(app, "Paris")
+    button(app, "Next").click().run()
+    answer(app, "4")
+    button(app, "Next").click().run()
+    answer(app, "3, 2")
+
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+
+
+def test_alternative_accepted_answers_are_honoured(app, monkeypatch):
+    question = dict(QUESTIONS[0], answer_variants=[{"answer": "Lutetia", "count": 2}])
+    monkeypatch.setattr(
+        quiz_ai, "generate_questions",
+        lambda *a, **k: {"result": {"questions": [question]}},
+    )
+    st.cache_resource.clear()
+
+    start(app)
+    answer(app, "lutetia")
+
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+
+
+def test_feedback_and_stored_result_agree_on_correctness(app):
+    run_whole_quiz(app, ["Paris.", "5", "2 and 3"])
+
+    assert app.metric[0].value == "67%"
 
 
 def run_whole_quiz(app, answers):

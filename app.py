@@ -1,6 +1,7 @@
 import streamlit as st
 from src.ai.quiz_ai import Corpus, generate_questions
 from src.constants import QUESTION_TYPES, SUBJECTS
+from src.grading import is_correct as grade_answer
 
 
 # =========================================================
@@ -341,22 +342,17 @@ if (
             ).strip()
 
 
-            student_answer = (
-                answer.strip().lower()
-            )
-
-            expected_answer = (
-                correct_answer.lower()
-            )
-
-
             # -------------------------------------------------
-            # Basic answer evaluation
+            # Answer evaluation (local, deterministic)
             # -------------------------------------------------
 
-            is_correct = (
-                student_answer != ""
-                and student_answer == expected_answer
+            is_correct = grade_answer(
+                answer,
+                correct_answer,
+                variants=question.get(
+                    "answer_variants",
+                    [],
+                ),
             )
 
 
@@ -396,16 +392,9 @@ if (
             )
         ).strip()
 
-        student_answer = str(
-            st.session_state.selected_answer
-        ).strip()
-
-
-        if (
-            student_answer.lower()
-            == correct_answer.lower()
-            and student_answer != ""
-        ):
+        # Graded once, at submit time; the feedback must agree with
+        # the stored result and the final score.
+        if st.session_state.results[-1]["correct"]:
 
             st.success(
                 "🎉 Correct! Excellent work."
