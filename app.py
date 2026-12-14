@@ -2,6 +2,7 @@ import html
 
 import streamlit as st
 from src.ai.quiz_ai import Corpus, generate_questions
+from src import config
 from src.constants import QUESTION_TYPES, SUBJECTS
 from src.grading import is_correct as grade_answer
 
@@ -72,6 +73,23 @@ st.markdown(
 @st.cache_resource
 def get_corpus():
     return Corpus()
+
+
+def load_corpus():
+    """Return the corpus, or None if it has not been built yet."""
+
+    try:
+        return get_corpus()
+
+    except FileNotFoundError:
+        return None
+
+
+CORPUS_MISSING_MESSAGE = (
+    "The question corpus was not found at "
+    f"`{config.CORPUS_PATH}`. Build it with the pipeline, "
+    "or point to it with the `QI_CORPUS_PATH` environment variable."
+)
 
 
 # =========================================================
@@ -164,9 +182,15 @@ if start_button:
     st.session_state.selected_answer = ""
     st.session_state.results = []
 
-    with st.spinner("🧠 Generating your quiz..."):
+    corpus = load_corpus()
 
-        corpus = get_corpus()
+    if corpus is None:
+
+        st.error(CORPUS_MISSING_MESSAGE)
+
+        st.stop()
+
+    with st.spinner("🧠 Generating your quiz..."):
 
         result = generate_questions(
             corpus,
@@ -742,6 +766,13 @@ else:
     # Stats
     # -----------------------------------------------------
 
+    home_corpus = load_corpus()
+
+    if home_corpus is None:
+
+        st.warning(CORPUS_MISSING_MESSAGE)
+
+
     col1, col2, col3 = st.columns(3)
 
 
@@ -749,7 +780,11 @@ else:
 
         st.metric(
             "Question Bank",
-            "18,394+",
+            (
+                f"{len(home_corpus.records):,}"
+                if home_corpus is not None
+                else "Not loaded"
+            ),
         )
 
 
@@ -757,7 +792,7 @@ else:
 
         st.metric(
             "Subjects",
-            "4",
+            str(len(SUBJECTS)),
         )
 
 

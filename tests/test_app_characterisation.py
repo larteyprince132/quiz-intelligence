@@ -25,8 +25,10 @@ QUESTIONS = [
 
 
 class FakeCorpus:
+    record_count = 0
+
     def __init__(self, *args, **kwargs):
-        self.records = []
+        self.records = [{}] * self.record_count
 
 
 @pytest.fixture
@@ -76,8 +78,51 @@ def test_home_screen_renders_without_error(app):
     assert app.sidebar.button[0].label.endswith("Start Quiz")
 
 
-def test_known_bug_home_screen_question_bank_count_is_hard_coded(app):
-    assert app.metric[0].value == "18,394+"
+def test_home_screen_shows_the_real_corpus_size(generate_calls, monkeypatch):
+    # Regression: the count used to be the hard-coded string "18,394+".
+    monkeypatch.setattr(FakeCorpus, "record_count", 1234)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not at.exception
+    assert at.metric[0].label == "Question Bank"
+    assert at.metric[0].value == "1,234"
+
+
+def test_home_screen_subject_count_comes_from_the_constants(app):
+    assert app.metric[1].value == "4"
+
+
+def missing_corpus(*args, **kwargs):
+    raise FileNotFoundError("no corpus here")
+
+
+def test_missing_corpus_shows_a_helpful_message_instead_of_crashing(
+    generate_calls, monkeypatch
+):
+    monkeypatch.setattr(quiz_ai, "Corpus", missing_corpus)
+    st.cache_resource.clear()
+
+    at = AppTest.from_file(APP, default_timeout=30).run()
+
+    assert not at.exception
+    message = " ".join(w.value for w in at.warning)
+    assert "question corpus" in message.lower()
+    assert "QI_CORPUS_PATH" in message
+    assert at.metric[0].value == "Not loaded"
+
+
+def test_starting_a_quiz_without_a_corpus_explains_the_problem(
+    generate_calls, monkeypatch
+):
+    monkeypatch.setattr(quiz_ai, "Corpus", missing_corpus)
+    st.cache_resource.clear()
+    at = AppTest.from_file(APP, default_timeout=30).run()
+
+    at.sidebar.button[0].click().run()
+
+    assert not at.exception
+    assert generate_calls == [], "no generation is attempted without a corpus"
+    assert any("corpus" in e.value.lower() for e in at.error)
 
 
 # ----------------------------------------------------------------- quiz flow
