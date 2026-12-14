@@ -1,3 +1,5 @@
+import html
+
 import streamlit as st
 from src.ai.quiz_ai import Corpus, generate_questions
 from src.constants import QUESTION_TYPES, SUBJECTS
@@ -593,7 +595,7 @@ elif st.session_state.quiz_finished:
             f"""
             <div class="topic-card">
                 <strong>
-                    {indicator} {current_topic}
+                    {indicator} {html.escape(str(current_topic))}
                 </strong>
                 <br>
                 {topic_correct} / {topic_total}

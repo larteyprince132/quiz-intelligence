@@ -192,7 +192,31 @@ def test_finishing_quiz_shows_score_and_topic_performance(app):
     assert "🎯 Recommended Practice" in headers
 
 
-def test_known_bug_topic_name_is_injected_into_html_unescaped(app):
+def topic_cards(app):
+    return [m.value for m in app.markdown if 'class="topic-card"' in m.value]
+
+
+def test_topic_names_are_html_escaped_in_topic_cards(app):
+    # Regression: topics come from the model and were interpolated into
+    # unsafe_allow_html markup without escaping.
     run_whole_quiz(app, ["Paris", "4", "2 and 3"])
 
-    assert any("<b>arithmetic</b>" in m.value for m in app.markdown)
+    cards = topic_cards(app)
+    assert any("&lt;b&gt;arithmetic&lt;/b&gt;" in card for card in cards)
+    assert not any("<b>arithmetic</b>" in card for card in cards)
+
+
+def test_script_tags_in_topic_names_cannot_reach_the_page(app, monkeypatch):
+    payload = "<script>alert(1)</script>"
+    question = dict(QUESTIONS[0], topic=payload)
+    monkeypatch.setattr(
+        quiz_ai, "generate_questions",
+        lambda *a, **k: {"result": {"questions": [question]}},
+    )
+    st.cache_resource.clear()
+
+    run_whole_quiz(app, ["Paris"])
+
+    assert topic_cards(app)
+    assert not any("<script>" in card for card in topic_cards(app))
+    assert any("&lt;script&gt;" in card for card in topic_cards(app))
