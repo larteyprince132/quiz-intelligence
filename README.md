@@ -91,6 +91,21 @@ document's title/header lines. Missing, ambiguous or conflicting evidence leaves
 year *unknown* and lists the document in `metadata_review.csv`. To settle one yourself,
 add a row to `data/metadata_overrides.csv` (`document_id,year,subject`) and re-run.
 
+### Measuring corpus quality
+
+A true error rate needs a person to judge a random sample, so the audit has three steps:
+
+```bash
+python -m src.tools.audit_corpus checks          # automatic suspect-rates over the WHOLE corpus
+python -m src.tools.audit_corpus sample --n 200  # writes data/processed/audit/audit_sample.csv
+# open the CSV (Excel / LibreOffice / Sheets), compare each question with the source_excerpt,
+# and fill seg_ok, answer_ok, subject_ok, year_ok, type_ok with y / n / na
+python -m src.tools.audit_corpus report          # error rates with 95% confidence intervals
+```
+
+The sample is random but reproducible (`--seed`), stratified by subject and question type,
+and an existing sample is never overwritten without `--force`.
+
 ## Tests
 
 ```bash
@@ -114,6 +129,7 @@ src/ingestion/              inventory, deduplication, .docx and legacy (.doc/.pd
 src/parsing/segment_v2.py   question segmentation (current)
 src/processing/             question-level deduplication, metadata resolution
 src/tools/backup_data.py    verifiable data backup
+src/tools/audit_corpus.py   corpus quality checks, review sample and error-rate report
 tests/                      pytest suite
 ```
 
