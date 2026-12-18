@@ -154,20 +154,73 @@ def test_segment_ignores_non_paragraph_blocks_and_blank_paragraphs():
     assert seg.segment(document)["statistics"]["numbered_items"] == 1
 
 
-def test_known_bug_continuation_line_starting_with_a_is_swallowed_as_answer():
-    # ANSWER_RE accepts a bare "A" with no separator, so a wrapped line such as
-    # "A student pushes ..." is read as an answer ("student pushes ...") and its
-    # text is lost from the question.
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        ("Answer: Newton", "Newton"),
+        ("ANSWER: Newton", "Newton"),
+        ("Answer - Newton", "Newton"),
+        ("Answer = Newton", "Newton"),
+        ("Answer Newton", "Newton"),
+        ("Ans: Newton", "Newton"),
+        ("Ans. Newton", "Newton"),
+        ("ANS Newton", "Newton"),
+        ("A: Newton", "Newton"),
+        ("A = Newton", "Newton"),
+        ("A. Newton", "Newton"),
+        ("Answer:", ""),
+    ],
+)
+def test_detect_answer_accepts_the_real_answer_forms(line, expected):
+    assert seg.detect_answer(line) == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "A student pushes with 5 N",
+        "A body of mass 2 kg",
+        "An object falls freely",
+        "Another body is at rest",
+        "Answers may vary",
+        "Ansible is a tool",
+        "Atoms are made of protons",
+        "A-level physics",
+        "About 5 metres",
+    ],
+)
+def test_detect_answer_ignores_ordinary_lines_that_start_with_a(line):
+    assert seg.detect_answer(line) is None
+
+
+def test_continuation_line_starting_with_a_stays_in_the_question():
+    # Regression: ANSWER_RE accepted a bare "A" with no separator, so a
+    # wrapped line such as "A student pushes ..." was read as an answer and
+    # its text was lost from the question.
     document = make_document([
         "ROUND 1",
         "1. Calculate the force on a mass",
         "A student pushes with 5 N",
+        "Answer: 5 N",
     ])
 
     item = seg.segment(document)["groups"][0]["items"][0]
 
-    assert item["question"] == "Calculate the force on a mass"
-    assert item["answer"] == "student pushes with 5 N"
+    assert item["question"] == "Calculate the force on a mass A student pushes with 5 N"
+    assert item["answer"] == "5 N"
+
+
+def test_wrapped_question_without_an_answer_keeps_all_its_text():
+    document = make_document([
+        "ROUND 1",
+        "1. Name the particle",
+        "Another word for this is a lepton",
+    ])
+
+    item = seg.segment(document)["groups"][0]["items"][0]
+
+    assert item["question"] == "Name the particle Another word for this is a lepton"
+    assert item["answer"] is None
 
 
 # -------------------------------------------------------------------- flatten

@@ -101,8 +101,10 @@ tests/                      pytest suite
 * `.doc` and PDF sources are inventoried but not yet extracted (only `.docx`).
 * Topic tagging is keyword based (whole-word) and will be replaced by a proper
   taxonomy.
-* The segmenter treats any line beginning with "A…" as an answer line, which can
-  drop wrapped question text (documented by a `test_known_bug_*` test).
+* Answer lines are `Answer`/`Ans` (whole words, any of `: = - .` or a space) or the
+  shorthand `A:`/`A=`/`A.` with an explicit separator. A wrapped question line
+  such as "A student pushes…" is no longer mistaken for an answer. A corpus built
+  before this fix must be regenerated (back up first).
 * Grading is case-insensitive, so `Co` and `CO` compare equal.
 * Legacy scripts kept pending review: `src/parsing/segment_questions.py` (v1,
   superseded by `segment_v2.py`) and the `inspect_*` / `sample_docx_inspector`
