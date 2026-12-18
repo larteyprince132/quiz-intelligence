@@ -105,6 +105,7 @@ defaults = {
     "answered": False,
     "selected_answer": "",
     "results": [],
+    "quiz_subject": None,
 }
 
 for key, value in defaults.items():
@@ -246,6 +247,7 @@ if start_button:
     if questions:
 
         st.session_state.questions = questions
+        st.session_state.quiz_subject = subject
         st.session_state.quiz_started = True
         st.session_state.current_question = 0
         st.session_state.score = 0
@@ -383,12 +385,24 @@ if (
             # Answer evaluation (local, deterministic)
             # -------------------------------------------------
 
+            # Chemical symbols and formulae are marked case-sensitively
+            # (Co vs CO) in chemistry quizzes only; elsewhere an answer
+            # such as CNS or ATP is an ordinary abbreviation. The subject is
+            # the one the quiz was started with, not the live sidebar value.
+            quiz_subject = (
+                st.session_state.quiz_subject
+                or subject
+            )
+
             is_correct = grade_answer(
                 answer,
                 correct_answer,
                 variants=question.get(
                     "answer_variants",
                     [],
+                ),
+                case_sensitive_formulae=(
+                    quiz_subject == "chemistry"
                 ),
             )
 

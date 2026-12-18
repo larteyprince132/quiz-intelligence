@@ -186,9 +186,80 @@ def test_variants_may_be_dedup_answer_variant_records():
     assert not is_correct("Joule", "N/A", variants=variants)
 
 
-def test_known_limitation_case_folding_conflates_chemical_symbols():
-    # Cobalt (Co) vs carbon monoxide (CO): the previous exact-match grading
-    # lowercased both sides too, so this is preserved, not introduced. It
-    # needs a decision (case-sensitive marking for formulas) before Phase 2.
-    assert is_correct("co", "Co")
-    assert is_correct("CO", "Co")
+# ------------------------------------------------- chemical symbols/formulae
+# Regression: case-folding used to make cobalt (Co) equal carbon monoxide (CO).
+
+@pytest.mark.parametrize(
+    "student, expected",
+    [
+        ("Co", "Co"),
+        ("NaCl", "NaCl"),
+        ("H2O", "H2O"),
+        ("H₂O", "H2O"),              # unicode subscripts
+        ("H 2 O", "H2O"),            # stray whitespace
+        ("NaCl.", "NaCl"),           # trailing punctuation
+        ("SO4^2-", "SO4 2-"),
+        ("SO₄²⁻", "SO4 2-"),
+        ("Fe³⁺", "Fe3+"),
+        ("Cl-", "Cl−"),              # unicode minus
+        ("CuSO4·5H2O", "CuSO4.5H2O"),
+        ("Ca(OH)2", "Ca(OH)2"),
+    ],
+)
+def test_chemical_answers_match_with_the_right_case(student, expected):
+    assert is_correct(student, expected)
+
+
+@pytest.mark.parametrize(
+    "student, expected",
+    [
+        ("co", "Co"),                 # cobalt, not carbon monoxide
+        ("CO", "Co"),
+        ("Co", "CO"),
+        ("nacl", "NaCl"),
+        ("Nacl", "NaCl"),
+        ("h2o", "H2O"),
+        ("so4 2-", "SO4 2-"),
+        ("fe3+", "Fe3+"),
+        ("cuso4.5h2o", "CuSO4.5H2O"),
+        ("CU", "Cu"),
+    ],
+)
+def test_chemical_answers_with_the_wrong_case_are_wrong(student, expected):
+    assert not is_correct(student, expected)
+
+
+def test_accepted_variants_follow_their_own_kind():
+    variants = ["NaCl"]
+
+    assert is_correct("NaCl", "Sodium chloride", variants=variants)
+    assert not is_correct("nacl", "Sodium chloride", variants=variants)
+    assert is_correct("sodium chloride", "Sodium chloride", variants=variants)
+
+
+@pytest.mark.parametrize(
+    "student, expected",
+    [
+        ("newton", "Newton"),
+        ("gold", "Gold"),
+        ("sodium", "Sodium"),
+        ("cat", "Cat"),
+        ("bone", "Bone"),
+        ("a", "A"),
+        ("4.0", "4"),
+        ("no", "No"),               # a plain word that is also a symbol
+        ("he", "He"),
+        ("as", "As"),
+        ("ii", "II"),               # Roman numerals are not formulae
+        ("iv", "IV"),
+    ],
+)
+def test_ordinary_words_and_numbers_stay_case_insensitive(student, expected):
+    assert is_correct(student, expected)
+
+
+def test_non_chemistry_subjects_can_turn_formula_case_sensitivity_off():
+    # Biology answers such as CNS or ATP are not formulae.
+    assert not is_correct("cns", "CNS")
+    assert is_correct("cns", "CNS", case_sensitive_formulae=False)
+    assert is_correct("atp", "ATP")

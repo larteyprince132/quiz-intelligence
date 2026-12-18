@@ -291,3 +291,52 @@ def test_generation_failure_shows_a_message_not_a_traceback(app, monkeypatch, er
     assert "could not generate" in shown.lower()
     assert str(error) in shown
     assert app.session_state["quiz_started"] is False
+
+
+# ------------------------------------------------ chemical symbols by subject
+
+def one_question(monkeypatch, question):
+    monkeypatch.setattr(
+        quiz_ai, "generate_questions",
+        lambda *a, **k: {"result": {"questions": [dict(question)]}},
+    )
+    st.cache_resource.clear()
+
+
+def test_chemistry_quiz_marks_symbols_case_sensitively(app, monkeypatch):
+    one_question(monkeypatch, {"question": "Symbol for cobalt?", "answer": "Co", "topic": "elements"})
+    app.sidebar.selectbox[0].select("chemistry")
+    start(app)
+    answer(app, "CO")
+
+    assert [e.value for e in app.error] == ["Not quite."]
+
+
+def test_chemistry_quiz_accepts_the_right_symbol_case(app, monkeypatch):
+    one_question(monkeypatch, {"question": "Symbol for cobalt?", "answer": "Co", "topic": "elements"})
+    app.sidebar.selectbox[0].select("chemistry")
+    start(app)
+    answer(app, "Co")
+
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+
+
+def test_biology_abbreviations_stay_case_insensitive(app, monkeypatch):
+    # CNS looks like carbon-nitrogen-sulphur but is the nervous system.
+    one_question(monkeypatch, {"question": "Abbreviation?", "answer": "CNS", "topic": "nervous"})
+    app.sidebar.selectbox[0].select("biology")
+    start(app)
+    answer(app, "cns")
+
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+
+
+def test_subject_is_fixed_when_the_quiz_starts(app, monkeypatch):
+    # Changing the sidebar subject mid-quiz must not change how it is marked.
+    one_question(monkeypatch, {"question": "Symbol for cobalt?", "answer": "Co", "topic": "elements"})
+    app.sidebar.selectbox[0].select("chemistry")
+    start(app)
+    app.sidebar.selectbox[0].select("biology").run()
+    answer(app, "co")
+
+    assert [e.value for e in app.error] == ["Not quite."]

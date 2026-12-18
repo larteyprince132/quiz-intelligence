@@ -105,6 +105,13 @@ tests/                      pytest suite
   shorthand `A:`/`A=`/`A.` with an explicit separator. A wrapped question line
   such as "A student pushes…" is no longer mistaken for an answer. A corpus built
   before this fix must be regenerated (back up first).
-* Grading is case-insensitive, so `Co` and `CO` compare equal.
+* Grading is local and deterministic (see `src/grading.py`). It ignores case,
+  punctuation and layout and compares numbers, known units and lists
+  sensibly. In **chemistry** quizzes an expected chemical symbol, formula or ion
+  (`Co`, `NaCl`, `H2O`, `SO4 2-`) is marked case-sensitively, so `Co` (cobalt)
+  and `CO` (carbon monoxide) differ; unicode sub/superscripts (`H₂O`) and spacing
+  are tolerated. Plain words that are also symbols (`No`, `He`, `In`, `As`, `At`,
+  `Be`, `Am`, `Re`, `Pa`, `Ho`) and Roman numerals stay case-insensitive. Other
+  subjects are unaffected (so `CNS` or `ATP` can be typed in lower case).
 * The superseded v1 segmenter and the one-off `inspect_*` scripts were removed in
   Phase 0 (they remain in git history, tag `checkpoint/pre-phase1`).
