@@ -20,6 +20,7 @@ SCRIPTS = [
     "src/ingestion/archive_inventory.py",
     "src/ingestion/batch_extract_docx.py",
     "src/ingestion/extract_docx.py",
+    "src/ingestion/extract_legacy.py",
 ]
 
 EMULATE_SCRIPT_LAUNCH = (

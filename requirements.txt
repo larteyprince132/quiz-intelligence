@@ -9,3 +9,4 @@ google-genai==3.9.0
 
 # Used by the document ingestion pipeline
 lxml==6.1.2
+pymupdf==2.3

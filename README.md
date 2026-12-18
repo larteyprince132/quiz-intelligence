@@ -37,6 +37,7 @@ python -m src.ai.quiz_ai forecast --subject chemistry
 |---|---|---|
 | `GEMINI_API_KEY` | – | API key for the (current) Gemini engine |
 | `QI_RAW_ROOT` | `data/raw` | folder with the raw NSMQ files (`SMQ BIBLES`); **set this on your machine** before running the ingestion steps |
+| `QI_SOFFICE` | found on `PATH` / usual install folders | LibreOffice's `soffice`, used for `.doc` conversion |
 | `QI_SAMPLE_DOCX` | `<raw root>/sample.docx` | one `.docx` used by `extract_docx.py` |
 | `QI_DATA_DIR` | `data` | data directory |
 | `QI_CORPUS_PATH` | `<data>/processed/question_records_v3.jsonl` | the question corpus |
@@ -63,7 +64,8 @@ are what the scripts read and write; later steps need earlier outputs):
 | 1 | `python -m src.ingestion.inventory` | `data/raw_inventory.csv` |
 | 2 | `python -m src.ingestion.archive_inventory` | `data/archive_inventory.csv` |
 | 3 | `python -m src.ingestion.unified_inventory` | `data/unified_corpus.csv`, `data/cross_source_duplicates.csv` |
-| 4 | `python -m src.ingestion.batch_extract_docx` | `data/processed/documents/*.json` |
+| 4 | `python -m src.ingestion.batch_extract_docx` | `data/processed/documents/*.json` (`.docx` files) |
+| 4b | `python -m src.ingestion.extract_legacy` | more `data/processed/documents/*.json` from `.doc` and `.pdf` files, plus `legacy_extraction_report.csv` |
 | 5 | `python -m src.parsing.segment_v2 --all` | `data/processed/question_records_v2.jsonl` |
 | 6 | `python -m src.processing.deduplicate_questions` | `data/processed/question_records_v3.jsonl` (+ duplicate and answer-conflict reports) |
 
@@ -99,7 +101,7 @@ src/ai/quiz_ai.py           corpus + BM25 retrieval, pattern profile, Gemini cal
 src/grading.py              local answer grading
 src/constants.py            subjects and question types (single source of truth)
 src/config.py               paths (environment-overridable)
-src/ingestion/              inventory, deduplication and .docx extraction
+src/ingestion/              inventory, deduplication, .docx and legacy (.doc/.pdf) extraction
 src/parsing/segment_v2.py   question segmentation (current)
 src/processing/             question-level deduplication
 src/tools/backup_data.py    verifiable data backup
@@ -108,7 +110,9 @@ tests/                      pytest suite
 
 ## Known limitations
 
-* `.doc` and PDF sources are inventoried but not yet extracted (only `.docx`).
+* `.doc` files need LibreOffice installed (or `QI_SOFFICE` pointing at `soffice`); PDF
+  text is read locally with PyMuPDF. PDF pages that are only images (scans) are
+  reported as `needs_ocr` and are **not** read; `.xls` files are not extracted.
 * Topic tagging is keyword based (whole-word) and will be replaced by a proper
   taxonomy.
 * Answer lines are `Answer`/`Ans` (whole words, any of `: = - .` or a space) or the

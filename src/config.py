@@ -7,6 +7,8 @@ person's machine. Set these variables to point at your own folders:
                   (default: ./data/raw, which is git-ignored)
   QI_SAMPLE_DOCX  a single sample .docx used by extract_docx.py
                   (default: <raw root>/sample.docx)
+  QI_SOFFICE      path to LibreOffice's `soffice` (used to convert legacy .doc
+                  files); default: found on PATH or in the usual install folders
   QI_DATA_DIR     data directory (default: ./data)
   QI_CORPUS_PATH  the question corpus JSONL
                   (default: <data>/processed/question_records_v3.jsonl)
@@ -23,6 +25,8 @@ RAW_ROOT = Path(os.environ.get("QI_RAW_ROOT", "data/raw"))
 SAMPLE_DOCX = Path(
     os.environ.get("QI_SAMPLE_DOCX", RAW_ROOT / "sample.docx")
 )
+
+SOFFICE = os.environ.get("QI_SOFFICE") or None
 
 DATA_DIR = Path(os.environ.get("QI_DATA_DIR", "data"))
 

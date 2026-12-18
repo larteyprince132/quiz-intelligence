@@ -12,6 +12,7 @@ DISTRIBUTIONS = {
     "streamlit": "streamlit",
     "google": "google-genai",
     "lxml": "lxml",
+    "pymupdf": "pymupdf",
 }
 
 FIRST_PARTY = {"src", "app", "tests"}
