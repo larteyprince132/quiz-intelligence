@@ -22,6 +22,7 @@ SCRIPTS = [
     "src/ingestion/extract_docx.py",
     "src/ingestion/extract_legacy.py",
     "src/processing/repair_metadata.py",
+    "src/analysis/classify_topics.py",
     "src/tools/audit_corpus.py",
     "src/tools/backup_data.py",
 ]

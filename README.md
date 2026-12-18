@@ -106,6 +106,25 @@ python -m src.tools.audit_corpus report          # error rates with 95% confiden
 The sample is random but reproducible (`--seed`), stratified by subject and question type,
 and an existing sample is never overwritten without `--force`.
 
+### Topics (taxonomy)
+
+`data/taxonomy/nsmq_taxonomy.draft.json` is a **draft for you to approve**: the 44 topics the
+app already uses (unchanged) plus 19 topics marked `"proposed": true`, which come from
+general knowledge of Senior High School science and maths and have **not** been checked against
+the official syllabus or your corpus. Edit it (rename, remove, fix keywords) and set `status`
+to `approved`.
+
+```bash
+python -m src.analysis.classify_topics        # writes question_topics.jsonl + a report
+```
+
+Each question gets a topic and *how* it was assigned: `seed` (you labelled it in
+`data/taxonomy/seeds.csv`, columns `question_id,topic`), `weak` (one topic has a single clear
+keyword winner), `classifier` (a local TF-IDF model, only when it is clearly ahead) or
+`unknown` (never guessed). The report shows counts per method and a cross-validated
+accuracy, which measures agreement with the keyword rules, not real correctness: label a
+sample in `seeds.csv` to measure that.
+
 ## Tests
 
 ```bash
@@ -128,6 +147,8 @@ src/config.py               paths (environment-overridable)
 src/ingestion/              inventory, deduplication, .docx and legacy (.doc/.pdf) extraction
 src/parsing/segment_v2.py   question segmentation (current)
 src/processing/             question-level deduplication, metadata resolution
+src/analysis/               topic taxonomy, local topic classifier and the labelling CLI
+data/taxonomy/              the topic taxonomy (draft) and your seed labels
 src/tools/backup_data.py    verifiable data backup
 src/tools/audit_corpus.py   corpus quality checks, review sample and error-rate report
 tests/                      pytest suite
