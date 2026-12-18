@@ -1,26 +1,28 @@
-"""Central, environment-overridable paths.
+r"""Central, environment-overridable paths.
 
-Defaults keep today's layout, so nothing changes unless you set a variable:
+Defaults are project-relative, so nothing in the repository depends on one
+person's machine. Set these variables to point at your own folders:
 
   QI_RAW_ROOT     folder holding the raw "SMQ BIBLES" collection
-  QI_SAMPLE_DOCX  a single sample .docx used by the inspector scripts
+                  (default: ./data/raw, which is git-ignored)
+  QI_SAMPLE_DOCX  a single sample .docx used by extract_docx.py
+                  (default: <raw root>/sample.docx)
   QI_DATA_DIR     data directory (default: ./data)
-  QI_CORPUS_PATH  the question corpus JSONL (default: <data>/processed/question_records_v3.jsonl)
+  QI_CORPUS_PATH  the question corpus JSONL
+                  (default: <data>/processed/question_records_v3.jsonl)
+
+Example (PowerShell):  $env:QI_RAW_ROOT = "D:\SMQ BIBLES"
+Example (bash):        export QI_RAW_ROOT="$HOME/SMQ BIBLES"
 """
 
 import os
 from pathlib import Path
 
-DEFAULT_RAW_ROOT = r"C:\Users\Prince\Downloads\SMQ BIBLES"
-DEFAULT_SAMPLE_DOCX = (
-    DEFAULT_RAW_ROOT
-    + r"\SMQ BIBLES"
-    + r"\2018 Eastern Regional Contests\CONTEST 1.docx"
+RAW_ROOT = Path(os.environ.get("QI_RAW_ROOT", "data/raw"))
+
+SAMPLE_DOCX = Path(
+    os.environ.get("QI_SAMPLE_DOCX", RAW_ROOT / "sample.docx")
 )
-
-RAW_ROOT = Path(os.environ.get("QI_RAW_ROOT", DEFAULT_RAW_ROOT))
-
-SAMPLE_DOCX = Path(os.environ.get("QI_SAMPLE_DOCX", DEFAULT_SAMPLE_DOCX))
 
 DATA_DIR = Path(os.environ.get("QI_DATA_DIR", "data"))
 

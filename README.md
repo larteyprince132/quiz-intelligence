@@ -36,10 +36,20 @@ python -m src.ai.quiz_ai forecast --subject chemistry
 | Variable | Default | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | – | API key for the (current) Gemini engine |
-| `QI_RAW_ROOT` | `C:\Users\Prince\Downloads\SMQ BIBLES` | folder with the raw NSMQ files |
-| `QI_SAMPLE_DOCX` | a sample under the raw root | one `.docx` used by the inspector scripts |
+| `QI_RAW_ROOT` | `data/raw` | folder with the raw NSMQ files (`SMQ BIBLES`); **set this on your machine** before running the ingestion steps |
+| `QI_SAMPLE_DOCX` | `<raw root>/sample.docx` | one `.docx` used by `extract_docx.py` |
 | `QI_DATA_DIR` | `data` | data directory |
 | `QI_CORPUS_PATH` | `<data>/processed/question_records_v3.jsonl` | the question corpus |
+
+Set them like this (PowerShell / bash):
+
+```powershell
+$env:QI_RAW_ROOT = "C:\path\to\SMQ BIBLES"
+```
+
+```bash
+export QI_RAW_ROOT="$HOME/SMQ BIBLES"
+```
 
 Never commit keys: `.env` files are git-ignored.
 

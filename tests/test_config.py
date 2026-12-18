@@ -8,8 +8,6 @@ from src import config
 
 REPO = Path(__file__).resolve().parent.parent
 
-DEFAULT_RAW_ROOT = r"C:\Users\Prince\Downloads\SMQ BIBLES"
-
 RAW_ROOT_MODULES = [
     "src.ingestion.inventory",
     "src.ingestion.archive_inventory",
@@ -53,17 +51,21 @@ def restore_modules():
     reload_config_and_dependents()
 
 
-def test_defaults_preserve_the_existing_layout(clean_env):
+def test_defaults_use_neutral_project_relative_paths(clean_env):
     reload_config_and_dependents()
 
-    assert config.RAW_ROOT == Path(DEFAULT_RAW_ROOT)
+    assert config.RAW_ROOT == Path("data/raw")
+    assert config.SAMPLE_DOCX == Path("data/raw/sample.docx")
     assert config.DATA_DIR == Path("data")
     assert config.PROCESSED_DIR == Path("data/processed")
     assert config.CORPUS_PATH == Path("data/processed/question_records_v3.jsonl")
     assert config.AI_OUTPUT_DIR == Path("data/processed/ai_outputs")
-    assert config.SAMPLE_DOCX == Path(
-        DEFAULT_RAW_ROOT + r"\SMQ BIBLES" + r"\2018 Eastern Regional Contests\CONTEST 1.docx"
-    )
+
+
+def test_default_sample_file_follows_the_raw_root(clean_env, tmp_path):
+    with_env(clean_env, QI_RAW_ROOT=str(tmp_path / "raw"))
+
+    assert config.SAMPLE_DOCX == tmp_path / "raw" / "sample.docx"
 
 
 def test_environment_overrides_the_raw_root(clean_env, tmp_path):
@@ -108,12 +110,11 @@ def test_ai_module_takes_corpus_and_output_paths_from_config(clean_env, tmp_path
     assert quiz_ai.OUTPUT_DIR == tmp_path / "d" / "processed" / "ai_outputs"
 
 
-def test_the_windows_user_path_is_defined_in_exactly_one_place():
+def test_no_personal_windows_path_remains_anywhere_in_src():
     offenders = [
         str(path.relative_to(REPO))
         for path in (REPO / "src").rglob("*.py")
-        if path.name != "config.py"
-        and re.search(r"C:\\+Users", path.read_text(encoding="utf-8-sig"))
+        if re.search(r"C:\\+Users", path.read_text(encoding="utf-8-sig"))
     ]
 
     assert offenders == []
