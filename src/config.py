@@ -1,0 +1,50 @@
+r"""Central, environment-overridable paths.
+
+Defaults are project-relative, so nothing in the repository depends on one
+person's machine. Set these variables to point at your own folders:
+
+  QI_RAW_ROOT     folder holding the raw "SMQ BIBLES" collection
+                  (default: ./data/raw, which is git-ignored)
+  QI_SAMPLE_DOCX  a single sample .docx used by extract_docx.py
+                  (default: <raw root>/sample.docx)
+  QI_SOFFICE      path to LibreOffice's `soffice` (used to convert legacy .doc
+                  files); default: found on PATH or in the usual install folders
+  QI_STATE_DB     the persistent state database: LLM usage log now, students
+                  later (default: <data>/state/state.sqlite; git-ignored)
+  QI_DATA_DIR     data directory (default: ./data)
+  QI_CORPUS_PATH  the question corpus JSONL
+                  (default: <data>/processed/question_records_v3.jsonl)
+
+Example (PowerShell):  $env:QI_RAW_ROOT = "D:\SMQ BIBLES"
+Example (bash):        export QI_RAW_ROOT="$HOME/SMQ BIBLES"
+"""
+
+import os
+from pathlib import Path
+
+RAW_ROOT = Path(os.environ.get("QI_RAW_ROOT", "data/raw"))
+
+SAMPLE_DOCX = Path(
+    os.environ.get("QI_SAMPLE_DOCX", RAW_ROOT / "sample.docx")
+)
+
+SOFFICE = os.environ.get("QI_SOFFICE") or None
+
+DATA_DIR = Path(os.environ.get("QI_DATA_DIR", "data"))
+
+PROCESSED_DIR = DATA_DIR / "processed"
+
+CORPUS_PATH = Path(
+    os.environ.get(
+        "QI_CORPUS_PATH",
+        PROCESSED_DIR / "question_records_v3.jsonl",
+    )
+)
+
+AI_OUTPUT_DIR = PROCESSED_DIR / "ai_outputs"
+
+# Derived from the JSONL files and safe to delete and rebuild.
+CORPUS_DB = PROCESSED_DIR / "corpus.sqlite"
+
+# NOT rebuildable (LLM spend log now, student data later): never regenerated.
+STATE_DB = Path(os.environ.get("QI_STATE_DB", DATA_DIR / "state" / "state.sqlite"))
