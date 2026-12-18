@@ -19,10 +19,6 @@ SCRIPTS = [
     "src/ingestion/inventory.py",
     "src/ingestion/archive_inventory.py",
     "src/ingestion/batch_extract_docx.py",
-    "src/ingestion/inspect_archives.py",
-    "src/ingestion/sample_docx_inspector.py",
-    "src/ingestion/inspect_docx.py",
-    "src/ingestion/inspect_document.py",
     "src/ingestion/extract_docx.py",
 ]
 

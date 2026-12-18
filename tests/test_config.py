@@ -14,13 +14,9 @@ RAW_ROOT_MODULES = [
     "src.ingestion.inventory",
     "src.ingestion.archive_inventory",
     "src.ingestion.batch_extract_docx",
-    "src.ingestion.inspect_archives",
-    "src.ingestion.sample_docx_inspector",
 ]
 
 SAMPLE_FILE_MODULES = [
-    ("src.ingestion.inspect_docx", "FILE"),
-    ("src.ingestion.inspect_document", "FILE"),
     ("src.ingestion.extract_docx", "RAW_FILE"),
 ]
 

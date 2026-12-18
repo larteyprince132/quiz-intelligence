@@ -106,6 +106,5 @@ tests/                      pytest suite
   such as "A student pushes…" is no longer mistaken for an answer. A corpus built
   before this fix must be regenerated (back up first).
 * Grading is case-insensitive, so `Co` and `CO` compare equal.
-* Legacy scripts kept pending review: `src/parsing/segment_questions.py` (v1,
-  superseded by `segment_v2.py`) and the `inspect_*` / `sample_docx_inspector`
-  scripts.
+* The superseded v1 segmenter and the one-off `inspect_*` scripts were removed in
+  Phase 0 (they remain in git history, tag `checkpoint/pre-phase1`).
