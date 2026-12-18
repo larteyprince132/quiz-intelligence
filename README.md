@@ -68,6 +68,7 @@ are what the scripts read and write; later steps need earlier outputs):
 | 4b | `python -m src.ingestion.extract_legacy` | more `data/processed/documents/*.json` from `.doc` and `.pdf` files, plus `legacy_extraction_report.csv` |
 | 5 | `python -m src.parsing.segment_v2 --all` | `data/processed/question_records_v2.jsonl` |
 | 6 | `python -m src.processing.deduplicate_questions` | `data/processed/question_records_v3.jsonl` (+ duplicate and answer-conflict reports) |
+| 7 | `python -m src.processing.repair_metadata` | `question_records_v3_resolved.jsonl`, `metadata_repair_report.json`, `metadata_review.csv` (v3 itself is never modified) |
 
 Optional reports: `src.ingestion.deduplicate`, `src.ingestion.analyze_inventory`,
 `src.ingestion.corpus_report`.
@@ -81,6 +82,14 @@ python -m src.tools.backup_data --verify backups/data-20260101T000000Z
 
 `backups/` is git-ignored. Every question record keeps its provenance
 (source documents, blocks and metadata variants), so please keep it.
+
+### Metadata: evidence or unknown
+
+Step 7 re-derives each question's year **per appearance** (a question that was asked in
+several seasons keeps every season) from agreeing evidence in the file path and in the
+document's title/header lines. Missing, ambiguous or conflicting evidence leaves the
+year *unknown* and lists the document in `metadata_review.csv`. To settle one yourself,
+add a row to `data/metadata_overrides.csv` (`document_id,year,subject`) and re-run.
 
 ## Tests
 
@@ -103,7 +112,7 @@ src/constants.py            subjects and question types (single source of truth)
 src/config.py               paths (environment-overridable)
 src/ingestion/              inventory, deduplication, .docx and legacy (.doc/.pdf) extraction
 src/parsing/segment_v2.py   question segmentation (current)
-src/processing/             question-level deduplication
+src/processing/             question-level deduplication, metadata resolution
 src/tools/backup_data.py    verifiable data backup
 tests/                      pytest suite
 ```

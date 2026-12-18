@@ -246,7 +246,7 @@ def extract_pdf(record, source_bytes):
             "extension": record["canonical_extension"],
         },
         "blocks": blocks,
-        "headers_footers": [],
+        "headers_footers": {"headers": {}, "footers": {}},
         "media": [],
         "conversion": {"method": "pymupdf"},
         "statistics": {

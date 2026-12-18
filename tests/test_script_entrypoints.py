@@ -21,6 +21,7 @@ SCRIPTS = [
     "src/ingestion/batch_extract_docx.py",
     "src/ingestion/extract_docx.py",
     "src/ingestion/extract_legacy.py",
+    "src/processing/repair_metadata.py",
 ]
 
 EMULATE_SCRIPT_LAUNCH = (

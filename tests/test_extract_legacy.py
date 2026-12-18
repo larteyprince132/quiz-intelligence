@@ -342,3 +342,9 @@ def test_soffice_location_is_configurable(monkeypatch):
 
     monkeypatch.delenv("QI_SOFFICE")
     importlib.reload(config)
+
+
+def test_pdf_documents_use_the_same_headers_footers_shape_as_docx():
+    document = extract_legacy.extract_pdf(record_for("x/a.pdf", ".pdf"), make_pdf([["ROUND 1"]]))
+
+    assert document["headers_footers"] == {"headers": {}, "footers": {}}
