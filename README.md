@@ -125,6 +125,20 @@ keyword winner), `classifier` (a local TF-IDF model, only when it is clearly ahe
 accuracy, which measures agreement with the keyword rules, not real correctness: label a
 sample in `seeds.csv` to measure that.
 
+### Databases
+
+The JSONL files stay the source of truth. Two SQLite databases (both git-ignored) sit beside them:
+
+| Database | Path | Rebuildable? | Holds |
+|---|---|---|---|
+| corpus | `data/processed/corpus.sqlite` | **yes, derived** | questions, every *appearance* of a question (year, source document and blocks), answer variants, topic labels, the taxonomy, and a `topic_year_counts` view for trend analysis |
+| state | `data/state/state.sqlite` (`QI_STATE_DB`) | **no** | the LLM usage log (calls, tokens, cost) now; students and their attempts later |
+
+```bash
+python -m src.db.corpus_db        # rebuild corpus.sqlite from the JSONL files (atomic; a failed build keeps the old file)
+python -m src.tools.backup_data --source data/state --dest backups     # back up the state database
+```
+
 ## Tests
 
 ```bash
@@ -149,6 +163,7 @@ src/parsing/segment_v2.py   question segmentation (current)
 src/processing/             question-level deduplication, metadata resolution
 src/analysis/               topic taxonomy, local topic classifier and the labelling CLI
 data/taxonomy/              the topic taxonomy (draft) and your seed labels
+src/db/                     corpus database (derived) and state database (usage log, later students)
 src/tools/backup_data.py    verifiable data backup
 src/tools/audit_corpus.py   corpus quality checks, review sample and error-rate report
 tests/                      pytest suite

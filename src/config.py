@@ -9,6 +9,8 @@ person's machine. Set these variables to point at your own folders:
                   (default: <raw root>/sample.docx)
   QI_SOFFICE      path to LibreOffice's `soffice` (used to convert legacy .doc
                   files); default: found on PATH or in the usual install folders
+  QI_STATE_DB     the persistent state database: LLM usage log now, students
+                  later (default: <data>/state/state.sqlite; git-ignored)
   QI_DATA_DIR     data directory (default: ./data)
   QI_CORPUS_PATH  the question corpus JSONL
                   (default: <data>/processed/question_records_v3.jsonl)
@@ -40,3 +42,9 @@ CORPUS_PATH = Path(
 )
 
 AI_OUTPUT_DIR = PROCESSED_DIR / "ai_outputs"
+
+# Derived from the JSONL files and safe to delete and rebuild.
+CORPUS_DB = PROCESSED_DIR / "corpus.sqlite"
+
+# NOT rebuildable (LLM spend log now, student data later): never regenerated.
+STATE_DB = Path(os.environ.get("QI_STATE_DB", DATA_DIR / "state" / "state.sqlite"))
