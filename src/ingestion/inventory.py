@@ -3,7 +3,6 @@ import hashlib
 import csv
 
 import sys
-from pathlib import Path
 
 # Allow launching this file directly (python path/to/script.py) as well as
 # with `python -m`: make the repository root importable.
