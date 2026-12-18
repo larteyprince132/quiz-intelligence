@@ -1,4 +1,7 @@
 # Runtime dependencies (UTF-8; install with: pip install -r requirements.txt)
+#
+# Only libraries this repository imports are listed. Streamlit installs its own
+# dependencies (numpy, pandas, ...) itself.
 
 # Used by the app and the AI engine
 streamlit==1.68.0
@@ -6,14 +9,3 @@ google-genai==3.9.0
 
 # Used by the document ingestion pipeline
 lxml==6.1.2
-
-# Pinned in the original requirements file but not imported by any code in
-# this repository today. Kept unchanged until the project owner decides
-# whether they are needed (see the Phase 0 report).
-numpy==2.5.2
-pandas==3.0.5
-python-dateutil==2.9.0.post0
-python-docx==1.2.0
-six==1.17.0
-typing_extensions==4.16.0
-tzdata==2026.3

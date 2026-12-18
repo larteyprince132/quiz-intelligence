@@ -109,3 +109,16 @@ def test_readme_documents_setup_running_testing_and_configuration():
         "src.processing.deduplicate_questions",
     ):
         assert essential in readme, f"README should mention {essential!r}"
+
+
+def test_requirements_list_only_libraries_the_code_imports():
+    # Transitive dependencies (numpy, pandas, ...) are brought in by streamlit
+    # itself, so they must not be pinned here unless the code imports them.
+    declared = requirement_names(REPO / "requirements.txt")
+    needed = {
+        DISTRIBUTIONS[name]
+        for name in imported_top_level_modules()
+        if name not in sys.stdlib_module_names and name not in FIRST_PARTY
+    }
+
+    assert declared == needed, f"unused: {sorted(declared - needed)}"
