@@ -16,12 +16,10 @@ import 'preferences.dart';
 class Telemetry {
   Telemetry({
     required this.enabled,
-    required SharedPreferences prefs,
-    FirebaseAnalytics? analytics,
-    FirebaseCrashlytics? crashlytics,
-  })  : _prefs = prefs,
-        _analytics = analytics,
-        _crashlytics = crashlytics;
+    required this._prefs,
+    this._analytics,
+    this._crashlytics,
+  });
 
   /// False in emulator builds and tests: no SDK calls are made at all.
   final bool enabled;

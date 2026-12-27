@@ -16,6 +16,7 @@ dependencies:
 
   # UI
   material_ui: ^1.14.0
+  cupertino_ui: ^1.1.1
   cached_network_image: ^4.1.2
   intl: ^0.20.2
 
@@ -51,6 +52,7 @@ flutter:
 
   assets:
     - assets/licenses/
+    - assets/images/
 
   fonts:
     # Serif — Scripture, display headings. SIL OFL 1.1.
