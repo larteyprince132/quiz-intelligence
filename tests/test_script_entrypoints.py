@@ -26,6 +26,7 @@ SCRIPTS = [
     "src/db/corpus_db.py",
     "src/llm/status.py",
     "src/tools/audit_corpus.py",
+    "src/tools/grading_eval.py",
     "src/tools/backup_data.py",
 ]
 

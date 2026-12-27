@@ -20,6 +20,7 @@ Fuzzy and model-assisted grading are later phases.
 import math
 import re
 import unicodedata
+from dataclasses import dataclass
 
 DEFAULT_TOLERANCE = 1e-6
 
@@ -304,3 +305,236 @@ def is_correct(
             return True
 
     return False
+
+
+# =====================================================================
+# Tiered grading: free tiers first, a cheap model only for real ambiguity
+# =====================================================================
+#
+#   1. normalised   case, punctuation, numbers, units, lists, formulae (above)
+#   2. spelling / plural / fuzzy   free and local
+#   3. llm          a small model, ONLY for ambiguous text answers, cached
+#
+# Anything the free tiers cannot decide and the judge is not asked about is
+# simply incorrect: the grader never guesses in the student's favour.
+
+FUZZY_MIN_LENGTH = 7          # shorter words are never fuzzy-matched
+MAX_JUDGED_CHARS = 400        # longer answers are not sent to the judge
+MIN_SHARED_PREFIX = 7         # two single words reach the judge only if they share this long a start
+
+# British/American and other equivalent spellings, mapped to one canonical form.
+_SPELLING_GROUPS = [
+    ("sulphate", "sulfate"), ("sulphite", "sulfite"), ("sulphide", "sulfide"),
+    ("sulphur", "sulfur"), ("sulphuric", "sulfuric"), ("aluminium", "aluminum"),
+    ("haemoglobin", "hemoglobin"), ("oesophagus", "esophagus"), ("oestrogen", "estrogen"),
+    ("anaemia", "anemia"), ("leukaemia", "leukemia"), ("haemophilia", "hemophilia"),
+    ("diarrhoea", "diarrhea"), ("foetus", "fetus"), ("anaesthetic", "anesthetic"),
+    ("colour", "color"), ("litre", "liter"), ("metre", "meter"), ("centre", "center"),
+    ("fibre", "fiber"), ("grey", "gray"), ("programme", "program"),
+    ("catalyse", "catalyze"), ("analyse", "analyze"), ("oxidise", "oxidize"),
+    ("ionise", "ionize"), ("neutralise", "neutralize"), ("crystallise", "crystallize"),
+    ("polymerise", "polymerize"), ("ionisation", "ionization"),
+    ("crystallisation", "crystallization"), ("polymerisation", "polymerization"),
+    ("neutralisation", "neutralization"),
+]
+
+_CANONICAL_SPELLING = {
+    variant: group[0] for group in _SPELLING_GROUPS for variant in group
+}
+
+
+@dataclass
+class Grade:
+    verdict: str            # "correct" | "incorrect" | "uncertain"
+    method: str             # which tier decided
+    reason: str = ""
+    cost_usd: float = 0.0
+    cached: bool = False
+
+
+def _is_words(text):
+    return bool(text) and any(c.isalpha() for c in text) and all(
+        c.isalpha() or c in " '-" for c in text
+    )
+
+
+def _canonical_tokens(text):
+    return [_CANONICAL_SPELLING.get(token, token) for token in text.split()]
+
+
+def _distance(a, b, limit):
+    """Optimal-string-alignment edit distance; stops early past ``limit``."""
+
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+
+    rows = [list(range(len(b) + 1))]
+
+    for i in range(1, len(a) + 1):
+        row = [i] + [0] * len(b)
+
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+
+            row[j] = min(rows[-1][j] + 1, row[j - 1] + 1, rows[-1][j - 1] + cost)
+
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                row[j] = min(row[j], rows[-2][j - 2] + 1)
+
+        rows.append(row)
+
+        if min(row) > limit:
+            return limit + 1
+
+    return rows[-1][-1]
+
+
+def _is_plural_of(a, b):
+    short, long_ = sorted((a, b), key=len)
+
+    return len(short) >= 3 and long_ in (short + "s", short + "es")
+
+
+def _is_typo_of(a, b):
+    """One slip in the STEM of a long word (two for very long words). A slip in
+    the last three letters is not forgiven: that is where related terms differ
+    (nitrate/nitrite, ethanol/ethanal), so a person or the judge must decide."""
+
+    if min(len(a), len(b)) < FUZZY_MIN_LENGTH or a[0] != b[0]:
+        return False
+
+    limit = 2 if max(len(a), len(b)) >= 12 else 1
+
+    return _distance(a, b, limit) <= limit and a[-3:] == b[-3:]
+
+
+def _free_match(student, candidate):
+    """Compare two word-answers. Returns the method name or None."""
+
+    if student.split() != candidate.split() and _canonical_tokens(student) == _canonical_tokens(candidate):
+        return "spelling"
+
+    ours, theirs = _canonical_tokens(student), _canonical_tokens(candidate)
+
+    if len(ours) != len(theirs):
+        return None
+
+    differing = [(x, y) for x, y in zip(ours, theirs) if x != y]
+
+    if len(differing) != 1:
+        return None
+
+    x, y = differing[0]
+
+    if _is_plural_of(x, y):
+        return "plural"
+
+    if _is_typo_of(x, y):
+        return "fuzzy"
+
+    return None
+
+
+def _stems(text):
+    from src.analysis.topic_classifier import STOPWORDS
+
+    return {
+        token[:5]
+        for token in re.findall(r"[a-z0-9]+", text.lower())
+        if len(token) > 1 and token not in STOPWORDS
+    }
+
+
+def _shared_prefix(a, b):
+    length = 0
+
+    for x, y in zip(a, b):
+        if x != y:
+            break
+
+        length += 1
+
+    return length
+
+
+def _worth_asking_the_judge(student, candidate):
+    """Is this a plausible answer that needs a person's judgement? Clearly
+    different answers are not sent: they are simply incorrect, for free."""
+
+    if len(student) > MAX_JUDGED_CHARS:
+        return False
+
+    if len(student.split()) == 1 and len(candidate.split()) == 1:
+        return _shared_prefix(student, candidate) >= MIN_SHARED_PREFIX
+
+    wanted = _stems(candidate)
+    shared = wanted & _stems(student)
+
+    return bool(wanted) and (len(shared) >= 2 or len(shared) / len(wanted) >= 0.5)
+
+
+def grade_answer(
+    student_answer,
+    expected_answer,
+    variants=(),
+    *,
+    question=None,
+    case_sensitive_formulae=True,
+    judge=None,
+    tolerance=DEFAULT_TOLERANCE,
+):
+    """Grade one answer through the tiers. Returns a ``Grade``."""
+
+    student = normalize_answer(student_answer)
+
+    if not student:
+        return Grade("incorrect", "blank")
+
+    if is_correct(
+        student_answer, expected_answer, variants,
+        tolerance=tolerance, case_sensitive_formulae=case_sensitive_formulae,
+    ):
+        return Grade("correct", "normalised")
+
+    candidates = [expected_answer, *(_variant_text(v) for v in variants or ())]
+    candidates = [c for c in candidates if normalize_answer(c)]
+
+    # Numbers and chemical formulae are exact: never fuzzy-matched or judged.
+    word_candidates = [
+        c for c in candidates
+        if _is_words(normalize_answer(c)) and not is_chemical(c)
+    ]
+
+    if not word_candidates:
+        return Grade("incorrect", "numeric_or_formula")
+
+    # Tier 2: free spelling / plural / typo tolerance.
+    if _is_words(student):
+        for candidate in word_candidates:
+            method = _free_match(student, normalize_answer(candidate))
+
+            if method:
+                return Grade("correct", method)
+
+    # Tier 3: the judge, only for answers that plausibly say the same thing.
+    asked = any(
+        _worth_asking_the_judge(student, normalize_answer(c)) for c in word_candidates
+    )
+
+    if not asked or judge is None:
+        return Grade("incorrect", "no_match")
+
+    alternatives = [c for c in candidates if c is not expected_answer]
+
+    verdict = judge.judge(question or "", expected_answer, student_answer, alternatives)
+
+    if verdict.correct is None:
+        return Grade("uncertain", "llm_unavailable", reason=verdict.error or "")
+
+    return Grade(
+        "correct" if verdict.correct else "incorrect",
+        "llm",
+        reason=verdict.reason,
+        cost_usd=verdict.cost_usd,
+        cached=verdict.cached,
+    )
