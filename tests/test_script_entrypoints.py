@@ -23,6 +23,7 @@ SCRIPTS = [
     "src/ingestion/extract_legacy.py",
     "src/processing/repair_metadata.py",
     "src/analysis/classify_topics.py",
+    "src/analytics/priorities.py",
     "src/db/corpus_db.py",
     "src/llm/status.py",
     "src/llm/smoke_test.py",
