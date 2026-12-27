@@ -141,6 +141,13 @@ python -m src.llm.status              # where does the credit stand?   (--json f
 export QI_LLM_DISABLED=1              # emergency off switch for every model call
 ```
 
+Check the whole integration end to end on **your own machine** (a cloud session cannot hold a Claude API key):
+
+```bash
+python -m src.llm.smoke_test          # shows the worst-case cost and spends nothing
+python -m src.llm.smoke_test --yes    # three tiny calls: answer judge, cache hit, generation (well under 1 cent)
+```
+
 Raising a cap is the project owner's decision (edit `data/llm_budget.json`); also set the
 workspace spend limit in the Anthropic Console to the same total. Prices live in
 `src/llm/pricing.py` (dated) and can be overridden in `data/llm_prices.json`.

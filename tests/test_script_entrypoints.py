@@ -25,6 +25,7 @@ SCRIPTS = [
     "src/analysis/classify_topics.py",
     "src/db/corpus_db.py",
     "src/llm/status.py",
+    "src/llm/smoke_test.py",
     "src/tools/audit_corpus.py",
     "src/tools/grading_eval.py",
     "src/tools/backup_data.py",
