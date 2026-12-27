@@ -24,6 +24,7 @@ SCRIPTS = [
     "src/processing/repair_metadata.py",
     "src/analysis/classify_topics.py",
     "src/analytics/priorities.py",
+    "src/analytics/narrative.py",
     "src/db/corpus_db.py",
     "src/llm/status.py",
     "src/llm/smoke_test.py",
