@@ -253,3 +253,26 @@ def test_the_cache_keeps_the_first_answer_for_a_key(state):
     state_db.cache_put(state, "k", HAIKU, "p", {"v": 2})
 
     assert state_db.cache_get(state, "k") == {"v": 1}
+
+
+# ----------------------------------------------- the "best model" decision (Phase 3)
+
+def test_the_analysis_model_is_the_strongest_one_that_fits_the_narrative_budget():
+    from src import config
+
+    assert config.MODELS["analysis"] == "claude-opus-5-6"
+    assert config.MODELS["bulk"] == HAIKU, "bulk work and live grading stay on the cheap model"
+
+
+def test_four_narratives_on_opus_fit_the_narrative_cap_but_fable_would_not():
+    narrative_chars, narrative_tokens = 12_000, 3_000        # a generous per-subject narrative call
+    cap = budget_module.load_budget(budget_module.BUDGET_FILE).purposes["analysis_narrative"]
+
+    opus = pricing.worst_case_cost("claude-opus-5-6", narrative_chars, narrative_tokens)
+    fable = pricing.worst_case_cost("claude-fable-5-2", narrative_chars, narrative_tokens)
+
+    assert 4 * opus <= cap < 4 * fable
+
+
+def test_the_most_capable_model_is_priced_so_it_can_be_chosen_deliberately():
+    assert pricing.PRICES["claude-fable-5-2"] == {"input": 8.00, "output": 40.00}

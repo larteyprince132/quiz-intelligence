@@ -130,7 +130,7 @@ def test_the_analysis_alias_selects_the_stronger_model(state):
 
     ask(make_client(state, sdk), model="analysis")
 
-    assert sdk.calls[0]["model"] == "claude-sonnet-5-6"
+    assert sdk.calls[0]["model"] == "claude-opus-5-6"
 
 
 def test_a_cached_system_prompt_is_marked_for_prompt_caching(state):

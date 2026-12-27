@@ -38,7 +38,7 @@ python -m src.ai.quiz_ai forecast --subject chemistry
 | `ANTHROPIC_API_KEY` | – | your Anthropic API key (or sign in with `ant auth login`). Without it the app still runs; only AI features are unavailable |
 | `QI_LLM_GRADING` | off | set to `1` to let the AI marker decide *ambiguous* answers (spend is capped, see below) |
 | `QI_LLM_DISABLED` | off | set to `1` to switch every model call off |
-| `QI_MODEL_BULK` / `QI_MODEL_ANALYSIS` | `claude-haiku-5-5` / `claude-sonnet-5-6` | which Claude models do cheap bulk work and stronger analysis |
+| `QI_MODEL_BULK` / `QI_MODEL_ANALYSIS` | `claude-haiku-5-5` / `claude-opus-5-6` | which Claude models do cheap bulk work (grading, live quizzes) and analysis (narratives). `claude-fable-5-2` is more capable but its narratives would not fit the `analysis_narrative` cap |
 | `QI_RAW_ROOT` | `data/raw` | folder with the raw NSMQ files (`SMQ BIBLES`); **set this on your machine** before running the ingestion steps |
 | `QI_SOFFICE` | found on `PATH` / usual install folders | LibreOffice's `soffice`, used for `.doc` conversion |
 | `QI_SAMPLE_DOCX` | `<raw root>/sample.docx` | one `.docx` used by `extract_docx.py` |

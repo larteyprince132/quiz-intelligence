@@ -11,7 +11,9 @@ person's machine. Set these variables to point at your own folders:
                   files); default: found on PATH or in the usual install folders
   QI_MODEL_BULK / QI_MODEL_ANALYSIS
                   Claude model ids for cheap bulk work (default claude-haiku-5-5) and
-                  stronger analysis/generation (default claude-sonnet-5-6)
+                  analysis/generation (default claude-opus-5-6, the strongest model
+                  whose cost fits the approved narrative budget; claude-fable-5-2 is
+                  more capable but costs twice as much: raise the cap first)
   QI_LLM_GRADING  set to 1 to let the app use Claude for ambiguous answers
                   (off by default; spend is capped by data/llm_budget.json)
   QI_STATE_DB     the persistent state database: LLM usage log now, students
@@ -51,7 +53,7 @@ AI_OUTPUT_DIR = PROCESSED_DIR / "ai_outputs"
 # Model aliases used by src/llm: "bulk" is cheap and fast, "analysis" is stronger.
 MODELS = {
     "bulk": os.environ.get("QI_MODEL_BULK", "claude-haiku-5-5"),
-    "analysis": os.environ.get("QI_MODEL_ANALYSIS", "claude-sonnet-5-6"),
+    "analysis": os.environ.get("QI_MODEL_ANALYSIS", "claude-opus-5-6"),
 }
 
 # Derived from the JSONL files and safe to delete and rebuild.

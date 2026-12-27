@@ -28,6 +28,9 @@ PRICES = {
     "claude-sonnet-5-5": {"input": 2.00, "output": 10.00},
     "claude-opus-5-6": {"input": 4.00, "output": 20.00},
     "claude-opus-5-5": {"input": 4.00, "output": 20.00},
+    # The most capable widely released model: choose it deliberately
+    # (QI_MODEL_ANALYSIS) after raising the matching cap in data/llm_budget.json.
+    "claude-fable-5-2": {"input": 8.00, "output": 40.00},
 }
 
 CACHE_READ_FACTOR = 0.1
