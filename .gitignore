@@ -22,3 +22,11 @@ data/processed/*
 *.log
 .DS_Store
 Thumbs.db
+# test / tooling artefacts
+.pytest_cache/
+backups/
+data/state/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

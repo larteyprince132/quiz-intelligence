@@ -1,0 +1,61 @@
+question,expected,variants,student,human,route,note
+,Paris,,paris.,y,normalised,
+,Mitochondrion,,The mitochondrion,y,normalised,
+,4,,4.0,y,normalised,
+,2 and 3,,"3, 2",y,normalised,
+,Newton,,newton,y,normalised,
+,Co,,Co,y,normalised,
+,10 m/s,,10,y,normalised,
+,NaCl,,NaCl.,y,normalised,
+,concave lens,,A concave lens,y,normalised,
+,1/2,,0.5,y,normalised,
+,Fe3+,,Fe³⁺,y,normalised,
+,Sodium chloride,NaCl,NaCl,y,normalised,accepted alternative
+,sulphate,,sulfate,y,spelling,
+,aluminium,,aluminum,y,spelling,
+,haemoglobin,,hemoglobin,y,spelling,
+,colour,,color,y,spelling,
+,electron,,electrons,y,plural,
+,isotopes,,isotope,y,plural,
+,chromosome,,chromosomes,y,plural,
+,photosynthesis,,photosinthesis,y,fuzzy,
+,mitochondria,,mitocondria,y,fuzzy,
+,acceleration,,acelleration,y,fuzzy,
+,Newton's second law,,Newtons second lawe,y,judge,"typo at the very end of a phrase: the free tier will not forgive it, so the judge decides"
+,light dependent reaction,,light dependant reaction,y,judge,"a typo in the ENDING of a word is not forgiven for free (it could be another term), so the judge decides"
+,nitrate,,nitrite,n,free_incorrect,
+,sulphate,,sulphite,n,free_incorrect,
+,ethanol,,ethanal,n,free_incorrect,
+,propane,,propene,n,free_incorrect,
+,mitosis,,meiosis,n,free_incorrect,
+,hypotonic,,hypertonic,n,free_incorrect,
+,endothermic,,exothermic,n,free_incorrect,
+,isotope,,isotone,n,free_incorrect,
+,chloride,,chlorine,n,free_incorrect,
+,fission,,fusion,n,free_incorrect,
+,ammonia,,ammonium,n,free_incorrect,
+,anode,,cathode,n,free_incorrect,
+,alkane,,alkene,n,free_incorrect,
+,acid,,base,n,free_incorrect,
+,Paris,,London,n,free_incorrect,
+,Newton,,Joule,n,free_incorrect,
+,4,,5,n,free_incorrect,
+,3.14159,,3.14,n,free_incorrect,
+,Co,,CO,n,free_incorrect,
+,NaCl,,nacl,n,free_incorrect,
+,2 and 3,,2,n,free_incorrect,
+,carbonate,,carbonite,n,free_incorrect,
+,phosphate,,phosphite,n,free_incorrect,
+,oxidation,,reduction,n,free_incorrect,
+,proton,,neutron,n,free_incorrect,
+State Newton's first law of motion.,A body remains at rest or in uniform motion unless acted upon by an external force,,an object stays still or keeps moving at a constant speed unless a force acts on it,y,judge,
+State Newton's first law of motion.,A body remains at rest or in uniform motion unless acted upon by an external force,,a body remains at rest unless a force acts on it,n,judge,drops the uniform-motion half
+State Newton's first law of motion.,A body remains at rest or in uniform motion unless acted upon by an external force,,force equals mass times acceleration,n,free_incorrect,a different law; shares only one word
+,Mitochondrion,,mitochondria,y,judge,singular/plural Latin form
+,Photosynthesis,,the process of photosynthesis,y,judge,
+,Photosynthesis,,photosynthesis or respiration,n,judge,hedges between two answers
+,Osmosis,,diffusion of water through a semi-permeable membrane,y,free_incorrect,"KNOWN GAP: right idea, no shared words"
+,Carbon dioxide,,CO2,y,free_incorrect,KNOWN GAP: add CO2 as an accepted alternative
+,Hooke's law,,Hookes law states extension is proportional to the load,y,judge,
+,Anaerobic respiration,,aerobic respiration,n,judge,one letter changes the meaning
+,Transverse wave,,longitudinal wave,n,judge,"shares a word, opposite meaning"

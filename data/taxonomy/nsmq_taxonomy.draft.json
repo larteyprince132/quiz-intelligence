@@ -1,0 +1,756 @@
+{
+  "version": "0.1-draft",
+  "status": "DRAFT - not approved by the project owner",
+  "notes": [
+    "Topics WITHOUT 'proposed' are the 44 topics already used by the app (src/ai/quiz_ai.py TOPICS), unchanged.",
+    "Topics with \"proposed\": true were added from general knowledge of Senior High School science and mathematics; they have NOT been checked against the official syllabus or the corpus.",
+    "Approve by editing this file: set status to \"approved\", remove or rename topics, and fix keywords. Keywords match whole words (an optional plural s/es is allowed)."
+  ],
+  "subjects": {
+    "mathematics": {
+      "topics": {
+        "algebra": {
+          "label": "Algebra",
+          "keywords": [
+            "equation",
+            "inequality",
+            "factor",
+            "factorize",
+            "factorise",
+            "polynomial",
+            "quadratic",
+            "root",
+            "expression",
+            "simultaneous"
+          ]
+        },
+        "calculus": {
+          "label": "Calculus",
+          "keywords": [
+            "differentiate",
+            "derivative",
+            "integrate",
+            "integration",
+            "inflexion",
+            "limit",
+            "tangent",
+            "normal",
+            "gradient",
+            "stationary"
+          ]
+        },
+        "trigonometry": {
+          "label": "Trigonometry",
+          "keywords": [
+            "sin",
+            "cos",
+            "tan",
+            "sine",
+            "cosine",
+            "tangent",
+            "angle"
+          ]
+        },
+        "logarithms": {
+          "label": "Logarithms",
+          "keywords": [
+            "log",
+            "logarithm",
+            "ln",
+            "napier"
+          ]
+        },
+        "indices": {
+          "label": "Indices",
+          "keywords": [
+            "index",
+            "indices",
+            "exponent",
+            "power",
+            "exponential"
+          ]
+        },
+        "sequences_series": {
+          "label": "Sequences series",
+          "keywords": [
+            "sequence",
+            "series",
+            "arithmetic progression",
+            "geometric progression",
+            "ap",
+            "gp",
+            "common difference"
+          ]
+        },
+        "binomial": {
+          "label": "Binomial",
+          "keywords": [
+            "binomial",
+            "expansion",
+            "coefficient"
+          ]
+        },
+        "geometry": {
+          "label": "Geometry",
+          "keywords": [
+            "triangle",
+            "quadrilateral",
+            "polygon",
+            "circle",
+            "angle",
+            "symmetry",
+            "area",
+            "perimeter",
+            "volume"
+          ]
+        },
+        "coordinate_geometry": {
+          "label": "Coordinate geometry",
+          "keywords": [
+            "coordinate",
+            "slope",
+            "gradient",
+            "line",
+            "cartesian",
+            "midpoint"
+          ]
+        },
+        "probability_statistics": {
+          "label": "Probability statistics",
+          "keywords": [
+            "probability",
+            "mean",
+            "median",
+            "mode",
+            "variance",
+            "standard deviation",
+            "statistics"
+          ]
+        },
+        "number_theory": {
+          "label": "Number theory",
+          "keywords": [
+            "prime",
+            "divisible",
+            "remainder",
+            "integer",
+            "factor",
+            "multiple",
+            "digit"
+          ]
+        },
+        "sets": {
+          "label": "Sets",
+          "keywords": [
+            "set",
+            "subset",
+            "union",
+            "intersection",
+            "venn",
+            "universal set",
+            "complement"
+          ],
+          "proposed": true
+        },
+        "surds": {
+          "label": "Surds",
+          "keywords": [
+            "surd",
+            "rationalise",
+            "rationalize",
+            "irrational"
+          ],
+          "proposed": true
+        },
+        "matrices_vectors": {
+          "label": "Matrices vectors",
+          "keywords": [
+            "matrix",
+            "matrices",
+            "determinant",
+            "vector",
+            "scalar product",
+            "dot product"
+          ],
+          "proposed": true
+        },
+        "functions_relations": {
+          "label": "Functions relations",
+          "keywords": [
+            "function",
+            "domain",
+            "range",
+            "inverse function",
+            "relation",
+            "mapping"
+          ],
+          "proposed": true
+        },
+        "variation": {
+          "label": "Variation",
+          "keywords": [
+            "variation",
+            "proportional",
+            "inversely",
+            "directly"
+          ],
+          "proposed": true
+        },
+        "transformations": {
+          "label": "Transformations",
+          "keywords": [
+            "reflection",
+            "rotation",
+            "translation",
+            "enlargement",
+            "transformation"
+          ],
+          "proposed": true
+        },
+        "mensuration": {
+          "label": "Mensuration",
+          "keywords": [
+            "circumference",
+            "surface area",
+            "cylinder",
+            "cone",
+            "sphere",
+            "prism",
+            "sector"
+          ],
+          "proposed": true
+        }
+      }
+    },
+    "physics": {
+      "topics": {
+        "mechanics": {
+          "label": "Mechanics",
+          "keywords": [
+            "force",
+            "motion",
+            "velocity",
+            "acceleration",
+            "displacement",
+            "momentum",
+            "energy",
+            "work",
+            "torque",
+            "kinematics",
+            "dynamics"
+          ]
+        },
+        "fluids": {
+          "label": "Fluids",
+          "keywords": [
+            "fluid",
+            "pressure",
+            "buoyancy",
+            "density",
+            "hydrostatic",
+            "upthrust",
+            "viscosity"
+          ]
+        },
+        "waves": {
+          "label": "Waves",
+          "keywords": [
+            "wave",
+            "frequency",
+            "wavelength",
+            "interference",
+            "diffraction",
+            "sound",
+            "harmonic",
+            "resonance"
+          ]
+        },
+        "thermal_physics": {
+          "label": "Thermal physics",
+          "keywords": [
+            "temperature",
+            "heat",
+            "thermal",
+            "thermodynamic",
+            "entropy",
+            "specific heat",
+            "expansion"
+          ]
+        },
+        "electricity": {
+          "label": "Electricity",
+          "keywords": [
+            "current",
+            "voltage",
+            "resistance",
+            "circuit",
+            "ohm",
+            "charge",
+            "electrical"
+          ]
+        },
+        "electrostatics": {
+          "label": "Electrostatics",
+          "keywords": [
+            "electrostatic",
+            "electric field",
+            "electric potential",
+            "coulomb",
+            "charge"
+          ]
+        },
+        "magnetism": {
+          "label": "Magnetism",
+          "keywords": [
+            "magnetic",
+            "magnetism",
+            "magnetic field",
+            "flux",
+            "induction",
+            "faraday",
+            "lorentz"
+          ]
+        },
+        "optics": {
+          "label": "Optics",
+          "keywords": [
+            "lens",
+            "mirror",
+            "reflection",
+            "refraction",
+            "optics",
+            "image",
+            "focal"
+          ]
+        },
+        "modern_physics": {
+          "label": "Modern physics",
+          "keywords": [
+            "photoelectric",
+            "photon",
+            "quantum",
+            "relativity",
+            "atomic",
+            "spectral"
+          ]
+        },
+        "nuclear_physics": {
+          "label": "Nuclear physics",
+          "keywords": [
+            "nuclear",
+            "radioactive",
+            "fission",
+            "fusion",
+            "half-life",
+            "decay"
+          ]
+        },
+        "semiconductors": {
+          "label": "Semiconductors",
+          "keywords": [
+            "semiconductor",
+            "diode",
+            "transistor",
+            "pn junction",
+            "bipolar"
+          ]
+        },
+        "gravitation": {
+          "label": "Gravitation",
+          "keywords": [
+            "gravitational",
+            "orbit",
+            "satellite",
+            "kepler",
+            "escape velocity"
+          ],
+          "proposed": true
+        },
+        "oscillations": {
+          "label": "Oscillations",
+          "keywords": [
+            "oscillation",
+            "pendulum",
+            "spring",
+            "simple harmonic",
+            "amplitude"
+          ],
+          "proposed": true
+        },
+        "properties_of_matter": {
+          "label": "Properties of matter",
+          "keywords": [
+            "elasticity",
+            "hooke",
+            "young's modulus",
+            "surface tension",
+            "stress",
+            "strain"
+          ],
+          "proposed": true
+        }
+      }
+    },
+    "chemistry": {
+      "topics": {
+        "atomic_structure": {
+          "label": "Atomic structure",
+          "keywords": [
+            "atom",
+            "electron",
+            "proton",
+            "neutron",
+            "isotope",
+            "orbital",
+            "quantum"
+          ]
+        },
+        "periodicity": {
+          "label": "Periodicity",
+          "keywords": [
+            "periodic",
+            "periodicity",
+            "group",
+            "period",
+            "ionization",
+            "electronegativity"
+          ]
+        },
+        "chemical_bonding": {
+          "label": "Chemical bonding",
+          "keywords": [
+            "bond",
+            "ionic",
+            "covalent",
+            "metallic",
+            "bonding",
+            "dipole",
+            "polarity"
+          ]
+        },
+        "stoichiometry": {
+          "label": "Stoichiometry",
+          "keywords": [
+            "mole",
+            "molar",
+            "stoichiometry",
+            "mass",
+            "concentration",
+            "limiting reagent"
+          ]
+        },
+        "gases": {
+          "label": "Gases",
+          "keywords": [
+            "gas",
+            "pressure",
+            "volume",
+            "ideal gas",
+            "boyle",
+            "charles",
+            "partial pressure"
+          ]
+        },
+        "energetics": {
+          "label": "Energetics",
+          "keywords": [
+            "enthalpy",
+            "heat",
+            "energy",
+            "exothermic",
+            "endothermic",
+            "hess"
+          ]
+        },
+        "equilibrium": {
+          "label": "Equilibrium",
+          "keywords": [
+            "equilibrium",
+            "le chatelier",
+            "equilibrium constant"
+          ]
+        },
+        "kinetics": {
+          "label": "Kinetics",
+          "keywords": [
+            "rate",
+            "reaction rate",
+            "kinetics",
+            "activation energy",
+            "catalyst"
+          ]
+        },
+        "acids_bases": {
+          "label": "Acids bases",
+          "keywords": [
+            "acid",
+            "base",
+            "ph",
+            "neutralization",
+            "buffer",
+            "indicator"
+          ]
+        },
+        "redox_electrochemistry": {
+          "label": "Redox electrochemistry",
+          "keywords": [
+            "oxidation",
+            "reduction",
+            "redox",
+            "electrolysis",
+            "electrode",
+            "cell"
+          ]
+        },
+        "organic": {
+          "label": "Organic",
+          "keywords": [
+            "organic",
+            "hydrocarbon",
+            "alkane",
+            "alkene",
+            "alkyne",
+            "alcohol",
+            "ester",
+            "ketone",
+            "aldehyde",
+            "amine",
+            "isomer"
+          ]
+        },
+        "qualitative_analysis": {
+          "label": "Qualitative analysis",
+          "keywords": [
+            "test",
+            "precipitate",
+            "qualitative",
+            "reagent",
+            "ion",
+            "identify"
+          ]
+        },
+        "solutions_solubility": {
+          "label": "Solutions solubility",
+          "keywords": [
+            "solubility",
+            "saturated",
+            "solute",
+            "solvent",
+            "supersaturated"
+          ],
+          "proposed": true
+        },
+        "metals_extraction": {
+          "label": "Metals extraction",
+          "keywords": [
+            "alloy",
+            "ore",
+            "extraction",
+            "corrosion",
+            "rusting",
+            "smelting"
+          ],
+          "proposed": true
+        },
+        "industrial_chemistry": {
+          "label": "Industrial chemistry",
+          "keywords": [
+            "haber",
+            "contact process",
+            "ostwald",
+            "blast furnace",
+            "solvay"
+          ],
+          "proposed": true
+        },
+        "environmental_chemistry": {
+          "label": "Environmental chemistry",
+          "keywords": [
+            "pollution",
+            "ozone",
+            "greenhouse",
+            "acid rain",
+            "pollutant"
+          ],
+          "proposed": true
+        },
+        "separation_techniques": {
+          "label": "Separation techniques",
+          "keywords": [
+            "distillation",
+            "chromatography",
+            "filtration",
+            "sublimation",
+            "decantation",
+            "crystallisation"
+          ],
+          "proposed": true
+        }
+      }
+    },
+    "biology": {
+      "topics": {
+        "cell_biology": {
+          "label": "Cell biology",
+          "keywords": [
+            "cell",
+            "organelle",
+            "membrane",
+            "mitosis",
+            "cytoplasm",
+            "nucleus"
+          ]
+        },
+        "genetics": {
+          "label": "Genetics",
+          "keywords": [
+            "gene",
+            "genetic",
+            "chromosome",
+            "allele",
+            "inheritance",
+            "dna",
+            "rna",
+            "mutation"
+          ]
+        },
+        "ecology": {
+          "label": "Ecology",
+          "keywords": [
+            "ecosystem",
+            "ecology",
+            "food chain",
+            "population",
+            "community",
+            "habitat",
+            "succession",
+            "eutrophication"
+          ]
+        },
+        "plant_biology": {
+          "label": "Plant biology",
+          "keywords": [
+            "plant",
+            "photosynthesis",
+            "xylem",
+            "phloem",
+            "root",
+            "stem",
+            "leaf",
+            "flower"
+          ]
+        },
+        "human_physiology": {
+          "label": "Human physiology",
+          "keywords": [
+            "human",
+            "blood",
+            "heart",
+            "kidney",
+            "respiration",
+            "hormone",
+            "nervous"
+          ]
+        },
+        "reproduction": {
+          "label": "Reproduction",
+          "keywords": [
+            "reproduction",
+            "fertilization",
+            "gamete",
+            "embryo",
+            "ovary",
+            "testis"
+          ]
+        },
+        "microbiology": {
+          "label": "Microbiology",
+          "keywords": [
+            "bacteria",
+            "virus",
+            "fungi",
+            "protozoa",
+            "microorganism",
+            "pathogen"
+          ]
+        },
+        "classification": {
+          "label": "Classification",
+          "keywords": [
+            "phylum",
+            "classification",
+            "taxonomy",
+            "species",
+            "genus",
+            "kingdom"
+          ]
+        },
+        "evolution": {
+          "label": "Evolution",
+          "keywords": [
+            "evolution",
+            "natural selection",
+            "adaptation",
+            "darwin"
+          ]
+        },
+        "biochemistry": {
+          "label": "Biochemistry",
+          "keywords": [
+            "protein",
+            "enzyme",
+            "lipid",
+            "carbohydrate",
+            "amino acid",
+            "metabolism"
+          ]
+        },
+        "nutrition_digestion": {
+          "label": "Nutrition digestion",
+          "keywords": [
+            "digestion",
+            "vitamin",
+            "nutrient",
+            "balanced diet",
+            "digestive",
+            "enzymes"
+          ],
+          "proposed": true
+        },
+        "excretion_homeostasis": {
+          "label": "Excretion homeostasis",
+          "keywords": [
+            "excretion",
+            "homeostasis",
+            "osmoregulation",
+            "urea",
+            "nephron"
+          ],
+          "proposed": true
+        },
+        "support_movement": {
+          "label": "Support movement",
+          "keywords": [
+            "skeleton",
+            "muscle",
+            "joint",
+            "bone",
+            "locomotion"
+          ],
+          "proposed": true
+        },
+        "plant_responses": {
+          "label": "Plant responses",
+          "keywords": [
+            "tropism",
+            "auxin",
+            "phototropism",
+            "geotropism",
+            "germination"
+          ],
+          "proposed": true
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,11 @@
+import html
+
 import streamlit as st
 from src.ai.quiz_ai import Corpus, generate_questions
+from src import config
+from src.constants import QUESTION_TYPES, SUBJECTS
+from src.grading import grade_answer
+from src.llm import factory as llm_factory
 
 
 # =========================================================
@@ -70,6 +76,23 @@ def get_corpus():
     return Corpus()
 
 
+def load_corpus():
+    """Return the corpus, or None if it has not been built yet."""
+
+    try:
+        return get_corpus()
+
+    except FileNotFoundError:
+        return None
+
+
+CORPUS_MISSING_MESSAGE = (
+    "The question corpus was not found at "
+    f"`{config.CORPUS_PATH}`. Build it with the pipeline, "
+    "or point to it with the `QI_CORPUS_PATH` environment variable."
+)
+
+
 # =========================================================
 # SESSION STATE
 # =========================================================
@@ -83,6 +106,7 @@ defaults = {
     "answered": False,
     "selected_answer": "",
     "results": [],
+    "quiz_subject": None,
 }
 
 for key, value in defaults.items():
@@ -118,12 +142,7 @@ with st.sidebar:
 
     subject = st.selectbox(
         "Subject",
-        [
-            "mathematics",
-            "physics",
-            "chemistry",
-            "biology",
-        ],
+        list(SUBJECTS),
     )
 
     topic = st.text_input(
@@ -133,13 +152,7 @@ with st.sidebar:
 
     quiz_type = st.selectbox(
         "Quiz Type",
-        [
-            "standard",
-            "speed_race",
-            "problem_of_the_day",
-            "riddle",
-            "true_false",
-        ],
+        list(QUESTION_TYPES),
     )
 
     question_count = st.slider(
@@ -171,17 +184,34 @@ if start_button:
     st.session_state.selected_answer = ""
     st.session_state.results = []
 
-    with st.spinner("🧠 Generating your quiz..."):
+    corpus = load_corpus()
 
-        corpus = get_corpus()
+    if corpus is None:
 
-        result = generate_questions(
-            corpus,
-            subject=subject,
-            question_type=quiz_type,
-            count=question_count,
-            topic=topic if topic.strip() else None,
+        st.error(CORPUS_MISSING_MESSAGE)
+
+        st.stop()
+
+    try:
+
+        with st.spinner("🧠 Generating your quiz..."):
+
+            result = generate_questions(
+                corpus,
+                subject=subject,
+                question_type=quiz_type,
+                count=question_count,
+                topic=topic if topic.strip() else None,
+            )
+
+    except Exception as error:
+
+        st.error(
+            "Sorry, we could not generate your quiz right now.\n\n"
+            f"{error}"
         )
+
+        st.stop()
 
     # -----------------------------------------------------
     # Extract questions
@@ -218,6 +248,7 @@ if start_button:
     if questions:
 
         st.session_state.questions = questions
+        st.session_state.quiz_subject = subject
         st.session_state.quiz_started = True
         st.session_state.current_question = 0
         st.session_state.score = 0
@@ -351,23 +382,37 @@ if (
             ).strip()
 
 
-            student_answer = (
-                answer.strip().lower()
-            )
-
-            expected_answer = (
-                correct_answer.lower()
-            )
-
-
             # -------------------------------------------------
-            # Basic answer evaluation
+            # Answer evaluation (local, deterministic)
             # -------------------------------------------------
 
-            is_correct = (
-                student_answer != ""
-                and student_answer == expected_answer
+            # Chemical symbols and formulae are marked case-sensitively
+            # (Co vs CO) in chemistry quizzes only; elsewhere an answer
+            # such as CNS or ATP is an ordinary abbreviation. The subject is
+            # the one the quiz was started with, not the live sidebar value.
+            quiz_subject = (
+                st.session_state.quiz_subject
+                or subject
             )
+
+            # Tiered, mostly free: normalisation, spelling tolerance, and
+            # only for genuinely ambiguous wording the AI marker (which is
+            # off unless QI_LLM_GRADING=1 and is capped by the budget file).
+            grade = grade_answer(
+                answer,
+                correct_answer,
+                variants=question.get(
+                    "answer_variants",
+                    [],
+                ),
+                question=question_text,
+                case_sensitive_formulae=(
+                    quiz_subject == "chemistry"
+                ),
+                judge=llm_factory.get_judge(),
+            )
+
+            is_correct = grade.verdict == "correct"
 
 
             if is_correct:
@@ -384,6 +429,9 @@ if (
                     "student_answer": answer.strip(),
                     "correct_answer": correct_answer,
                     "correct": is_correct,
+                    "grade_verdict": grade.verdict,
+                    "grade_method": grade.method,
+                    "grade_reason": grade.reason,
                 }
             )
 
@@ -406,32 +454,66 @@ if (
             )
         ).strip()
 
-        student_answer = str(
-            st.session_state.selected_answer
-        ).strip()
+        # Graded once, at submit time; the feedback must agree with
+        # the stored result and the final score.
+        last = st.session_state.results[-1]
 
-
-        if (
-            student_answer.lower()
-            == correct_answer.lower()
-            and student_answer != ""
-        ):
+        if last["correct"]:
 
             st.success(
                 "🎉 Correct! Excellent work."
             )
 
+            if last["grade_method"] in (
+                "spelling",
+                "plural",
+                "fuzzy",
+            ):
+
+                st.caption(
+                    "Accepted despite a small spelling "
+                    "difference. The expected answer was: "
+                    f"{correct_answer}"
+                )
+
+            elif last["grade_method"] == "llm":
+
+                st.caption(
+                    "Checked by the AI marker: "
+                    f"{last['grade_reason']}"
+                )
+
         else:
 
-            st.error(
-                "❌ Not quite."
-            )
+            if last["grade_verdict"] == "uncertain":
+
+                st.warning(
+                    "This answer could not be checked "
+                    "automatically, so it was not counted "
+                    "as correct."
+                )
+
+            else:
+
+                st.error(
+                    "❌ Not quite."
+                )
 
             st.markdown(
                 f"### Correct answer"
             )
 
             st.write(correct_answer)
+
+            if (
+                last["grade_method"] == "llm"
+                and last["grade_reason"]
+            ):
+
+                st.caption(
+                    "AI marker: "
+                    f"{last['grade_reason']}"
+                )
 
 
         # -------------------------------------------------
@@ -614,7 +696,7 @@ elif st.session_state.quiz_finished:
             f"""
             <div class="topic-card">
                 <strong>
-                    {indicator} {current_topic}
+                    {indicator} {html.escape(str(current_topic))}
                 </strong>
                 <br>
                 {topic_correct} / {topic_total}
@@ -761,6 +843,13 @@ else:
     # Stats
     # -----------------------------------------------------
 
+    home_corpus = load_corpus()
+
+    if home_corpus is None:
+
+        st.warning(CORPUS_MISSING_MESSAGE)
+
+
     col1, col2, col3 = st.columns(3)
 
 
@@ -768,7 +857,11 @@ else:
 
         st.metric(
             "Question Bank",
-            "18,394+",
+            (
+                f"{len(home_corpus.records):,}"
+                if home_corpus is not None
+                else "Not loaded"
+            ),
         )
 
 
@@ -776,7 +869,7 @@ else:
 
         st.metric(
             "Subjects",
-            "4",
+            str(len(SUBJECTS)),
         )
 
 

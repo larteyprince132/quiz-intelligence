@@ -8,10 +8,16 @@ import json
 import hashlib
 import re
 
+import sys
 
-RAW_ROOT = Path(
-    r"C:\Users\Prince\Downloads\SMQ BIBLES"
-)
+# Allow launching this file directly (python path/to/script.py) as well as
+# with `python -m`: make the repository root importable.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src import config  # noqa: E402
+
+
+RAW_ROOT = config.RAW_ROOT
 
 CORPUS_FILE = Path(
     "data/unified_corpus.csv"

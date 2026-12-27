@@ -1,5 +1,5 @@
-import time
-from google.genai.errors import ServerError
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from collections import Counter, defaultdict
 import argparse
@@ -9,28 +9,21 @@ import os
 import re
 import sys
 
-from google import genai
-from google.genai import types
+# Allow `python src/ai/quiz_ai.py ...` as well as `python -m src.ai.quiz_ai`:
+# make the repository root importable.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-
-CORPUS = Path(
-    "data/processed/question_records_v3.jsonl"
+from src import config  # noqa: E402
+from src.constants import (  # noqa: E402
+    QUESTION_TYPES,
+    SUBJECTS,
+    normalize_question_type,
 )
 
-OUTPUT_DIR = Path(
-    "data/processed/ai_outputs"
-)
 
-MODEL = "gemini-3.7-flash"
+CORPUS = config.CORPUS_PATH
 
-FALLBACK_MODELS = [
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-2.5-flash",
-]
-
+OUTPUT_DIR = config.AI_OUTPUT_DIR
 
 # ============================================================
 # TOPIC VOCABULARY
@@ -271,6 +264,27 @@ TOPICS = {
 }
 
 
+# Topic keywords match WHOLE WORDS only (an optional plural "s"/"es" is
+# allowed). Plain substring matching made "ion" match "question",
+# "ap" match "graph", "sin" match "single", and so on.
+
+def _term_pattern(term):
+    return re.compile(
+        r"(?<![a-z0-9])"
+        + re.escape(term)
+        + r"(?:es|s)?(?![a-z0-9])"
+    )
+
+
+TOPIC_PATTERNS = {
+    subject: {
+        topic: [_term_pattern(word) for word in words]
+        for topic, words in topics.items()
+    }
+    for subject, topics in TOPICS.items()
+}
+
+
 # ============================================================
 # TEXT UTILITIES
 # ============================================================
@@ -384,6 +398,18 @@ class Corpus:
                 / len(self.records)
             )
 
+        # Subject and primary topic are properties of a record, so compute
+        # them once here instead of for every posting / every quiz.
+        self.subjects = [
+            self.subject_of(record)
+            for record in self.records
+        ]
+
+        self.topics = [
+            self.primary_topic(record)
+            for record in self.records
+        ]
+
     # --------------------------------------------------------
     # METADATA
     # --------------------------------------------------------
@@ -406,15 +432,15 @@ class Corpus:
             )
         ).lower()
 
-        for subject in TOPICS:
+        for subject in TOPIC_PATTERNS:
 
-            for topic_words in TOPICS[
+            for patterns in TOPIC_PATTERNS[
                 subject
             ].values():
 
                 if any(
-                    word in text
-                    for word in topic_words
+                    pattern.search(text)
+                    for pattern in patterns
                 ):
                     return subject
 
@@ -437,15 +463,16 @@ class Corpus:
 
         scores = {}
 
-        for topic, words in TOPICS[
-            subject
-        ].items():
+        for topic, patterns in TOPIC_PATTERNS.get(
+            subject,
+            {},
+        ).items():
 
             score = 0
 
-            for word in words:
+            for pattern in patterns:
 
-                if word in text:
+                if pattern.search(text):
                     score += 1
 
             if score:
@@ -478,6 +505,10 @@ class Corpus:
         subject=None,
         question_type=None,
     ):
+
+        question_type = normalize_question_type(
+            question_type
+        )
 
         query_tokens = tokenize(
             query
@@ -525,13 +556,7 @@ class Corpus:
                 ]
 
                 if subject:
-                    actual_subject = (
-                        self.subject_of(
-                            record
-                        )
-                    )
-
-                    if actual_subject != subject:
+                    if self.subjects[idx] != subject:
                         continue
 
                 if question_type:
@@ -602,15 +627,11 @@ class Corpus:
 
             record[
                 "_subject"
-            ] = self.subject_of(
-                record
-            )
+            ] = self.subjects[idx]
 
             record[
                 "_topic"
-            ] = self.primary_topic(
-                record
-            )
+            ] = self.topics[idx]
 
             results.append(
                 record
@@ -628,6 +649,10 @@ class Corpus:
         question_type=None,
     ):
 
+        question_type = normalize_question_type(
+            question_type
+        )
+
         topic_counts = Counter()
         topic_years = defaultdict(
             set
@@ -635,16 +660,12 @@ class Corpus:
 
         subject_records = []
 
-        for record in self.records:
-
-            actual_subject = (
-                self.subject_of(
-                    record
-                )
-            )
+        for idx, record in enumerate(
+            self.records
+        ):
 
             if subject and (
-                actual_subject != subject
+                self.subjects[idx] != subject
             ):
                 continue
 
@@ -665,9 +686,7 @@ class Corpus:
                 record
             )
 
-            topic = self.primary_topic(
-                record
-            )
+            topic = self.topics[idx]
 
             if topic == "unknown":
                 continue
@@ -789,149 +808,174 @@ class Corpus:
 
 
 # ============================================================
-# GEMINI
+# CLAUDE
 # ============================================================
+#
+# Every model call goes through src/llm (budget guard, usage log, response
+# cache). This module only describes WHAT to ask: a prompt and the JSON shape
+# of the answer, which the API enforces and the client re-validates.
 
-def get_client():
+GENERATION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string"},
+                    "answer": {"type": "string"},
+                    "solution": {"type": "string"},
+                    "topic": {"type": "string"},
+                    "difficulty": {"type": "integer"},
+                    "style_notes": {"type": "string"},
+                },
+                "required": [
+                    "question", "answer", "solution",
+                    "topic", "difficulty", "style_notes",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["questions"],
+    "additionalProperties": False,
+}
 
-    key = os.getenv(
-        "GEMINI_API_KEY"
+FORECAST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "forecast": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "topic": {"type": "string"},
+                    "concept": {"type": "string"},
+                    "likelihood": {"type": "number"},
+                    "reason": {"type": "string"},
+                    "possible_question_direction": {"type": "string"},
+                },
+                "required": [
+                    "topic", "concept", "likelihood",
+                    "reason", "possible_question_direction",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["forecast"],
+    "additionalProperties": False,
+}
+
+
+def call_llm(
+    prompt,
+    *,
+    purpose,
+    schema,
+    model="bulk",
+    max_tokens=2000,
+    effort="low",
+):
+    """Ask Claude for JSON matching ``schema``; returns an ``LLMResult``.
+
+    Raises ``src.llm.errors.LLMError`` (including ``BudgetExceeded``) instead
+    of calling the API when the call is not allowed. Identical prompts are NOT
+    cached: generated quizzes should differ from one request to the next.
+    """
+
+    from src.llm import factory
+
+    return factory.get_client().complete(
+        purpose=purpose,
+        prompt=prompt,
+        schema=schema,
+        model=model,
+        max_tokens=max_tokens,
+        effort=effort,
+        use_cache=False,
     )
 
-    if not key:
-        raise RuntimeError(
-            "GEMINI_API_KEY is not set.\n"
-            "Run:\n"
-            '$env:GEMINI_API_KEY="YOUR_KEY"'
-        )
 
-    return genai.Client(
-        api_key=key
-    )
-
-
-def call_gemini(prompt):
-    """
-    Robust Gemini caller.
-
-    Handles temporary 429/500/502/503/504 errors with retries
-    and falls back through several supported models.
-    """
-
-    client = get_client()
-
-    retryable_codes = {
-        "429",
-        "500",
-        "502",
-        "503",
-        "504",
+def _llm_metadata(result, purpose):
+    return {
+        "purpose": purpose,
+        "model": result.model,
+        "cost_usd": result.cost_usd,
+        "request_id": result.request_id,
+        "cached": result.cached,
     }
 
-    last_error = None
 
-    for model in FALLBACK_MODELS:
+# ============================================================
+# OUTPUT FILES
+# ============================================================
 
-        for attempt in range(3):
+def _write_json_atomic(path, data):
+    """Write JSON so readers never see a half-written file."""
 
-            try:
-
-                print(
-                    f"Using model: {model} "
-                    f"(attempt {attempt + 1}/3)"
-                )
-
-                response = client.models.generate_content(
-                    model=model,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                    ),
-                )
-
-                text = response.text
-
-                if not text:
-                    raise RuntimeError(
-                        "Gemini returned an empty response."
-                    )
-
-                try:
-                    return json.loads(text)
-
-                except json.JSONDecodeError:
-
-                    # Try extracting JSON object.
-                    match = re.search(
-                        r"\{.*\}",
-                        text,
-                        re.DOTALL,
-                    )
-
-                    if match:
-                        return json.loads(
-                            match.group(0)
-                        )
-
-                    # Try extracting JSON array.
-                    match = re.search(
-                        r"\[.*\]",
-                        text,
-                        re.DOTALL,
-                    )
-
-                    if match:
-                        return json.loads(
-                            match.group(0)
-                        )
-
-                    raise RuntimeError(
-                        "Gemini returned invalid JSON."
-                    )
-
-            except Exception as error:
-
-                last_error = error
-
-                error_text = str(error)
-
-                is_retryable = any(
-                    code in error_text
-                    for code in retryable_codes
-                )
-
-                if not is_retryable:
-                    raise
-
-                wait_seconds = 2 ** attempt
-
-                print(
-                    f"Temporary Gemini error from {model}: "
-                    f"{error_text}"
-                )
-
-                if attempt < 2:
-
-                    print(
-                        f"Retrying in "
-                        f"{wait_seconds} seconds..."
-                    )
-
-                    time.sleep(
-                        wait_seconds
-                    )
-
-                else:
-
-                    print(
-                        f"{model} failed after "
-                        f"3 attempts."
-                    )
-
-    raise RuntimeError(
-        "All Gemini models failed."
-        f"\nLast error: {last_error}"
+    temp_path = path.with_name(
+        f".{path.name}.{uuid.uuid4().hex}.tmp"
     )
+
+    with temp_path.open(
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    os.replace(
+        temp_path,
+        path,
+    )
+
+
+def save_output(mode, output):
+    """Persist one AI result.
+
+    Every run gets its own immutable file, so concurrent users can no longer
+    overwrite each other. ``latest_<mode>.json`` is still updated (atomically)
+    for anything that reads the newest result.
+    """
+
+    OUTPUT_DIR.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    stamp = datetime.now(
+        timezone.utc
+    ).strftime("%Y%m%dT%H%M%S%fZ")
+
+    unique_path = (
+        OUTPUT_DIR
+        / f"{mode}_{stamp}_{uuid.uuid4().hex[:8]}.json"
+    )
+
+    output["output_path"] = str(
+        unique_path
+    )
+
+    _write_json_atomic(
+        unique_path,
+        output,
+    )
+
+    _write_json_atomic(
+        OUTPUT_DIR / f"latest_{mode}.json",
+        output,
+    )
+
+    return output
+
+
 # ============================================================
 # GENERATION
 # ============================================================
@@ -942,12 +986,18 @@ def generate_questions(
     question_type,
     count,
     topic=None,
+    purpose="live_generation",
+    model="bulk",
 ):
+
+    question_type = normalize_question_type(
+        question_type
+    )
 
     search_query = " ".join(
         [
             subject,
-            question_type,
+            question_type or "",
             topic or "",
         ]
     )
@@ -1031,27 +1081,17 @@ Rules:
 13. Prefer curriculum-relevant concepts.
 14. Do not invent fake scientific facts.
 
-Return ONLY valid JSON with this structure:
-
-{{
-  "questions": [
-    {{
-      "question": "...",
-      "answer": "...",
-      "solution": "...",
-      "topic": "...",
-      "difficulty": 1,
-      "style_notes": "..."
-    }}
-  ]
-}}
+Give every question: the question, its answer, a brief
+solution, its topic, a difficulty from 1 (easy) to 5 (hard),
+and short style notes.
 """
 
-    result = call_gemini(prompt)
-
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
+    result = call_llm(
+        prompt,
+        purpose=purpose,
+        schema=GENERATION_SCHEMA,
+        model=model,
+        max_tokens=min(8000, 1000 + 400 * count),
     )
 
     output = {
@@ -1074,27 +1114,14 @@ Return ONLY valid JSON with this structure:
             }
             for e in examples
         ],
-        "result": result,
+        "result": result.data,
+        "llm": _llm_metadata(result, purpose),
     }
 
-    output_path = (
-        OUTPUT_DIR
-        / "latest_generation.json"
+    return save_output(
+        "generation",
+        output,
     )
-
-    with output_path.open(
-        "w",
-        encoding="utf-8",
-    ) as file:
-
-        json.dump(
-            output,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-    return output
 
 
 # ============================================================
@@ -1107,6 +1134,10 @@ def forecast(
     question_type=None,
     count=10,
 ):
+
+    question_type = normalize_question_type(
+        question_type
+    )
 
     profile = corpus.pattern_profile(
         subject=subject,
@@ -1127,10 +1158,12 @@ def forecast(
 
         candidates = [
             r
-            for r in corpus.records
-            if corpus.subject_of(r)
+            for idx, r in enumerate(
+                corpus.records
+            )
+            if corpus.subjects[idx]
             == subject
-            and corpus.primary_topic(r)
+            and corpus.topics[idx]
             == topic_name
         ]
 
@@ -1198,28 +1231,18 @@ Think about:
 
 Do NOT claim that any exact question will appear.
 
-Return JSON:
-
-{{
-  "forecast": [
-    {{
-      "topic": "...",
-      "concept": "...",
-      "likelihood": 0.0,
-      "reason": "...",
-      "possible_question_direction": "..."
-    }}
-  ]
-}}
+Give each candidate: the topic, the concept, a likelihood
+between 0 and 1, the reason, and the possible question direction.
 
 Return exactly {count} forecast candidates.
 """
 
-    result = call_gemini(prompt)
-
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
+    result = call_llm(
+        prompt,
+        purpose="analysis_narrative",
+        schema=FORECAST_SCHEMA,
+        model="analysis",
+        max_tokens=3000,
     )
 
     output = {
@@ -1227,27 +1250,14 @@ Return exactly {count} forecast candidates.
         "subject": subject,
         "question_type": question_type,
         "pattern_profile": top_topics,
-        "result": result,
+        "result": result.data,
+        "llm": _llm_metadata(result, "analysis_narrative"),
     }
 
-    output_path = (
-        OUTPUT_DIR
-        / "latest_forecast.json"
+    return save_output(
+        "forecast",
+        output,
     )
-
-    with output_path.open(
-        "w",
-        encoding="utf-8",
-    ) as file:
-
-        json.dump(
-            output,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-    return output
 
 
 # ============================================================
@@ -1443,7 +1453,7 @@ def print_search(results):
 # MAIN
 # ============================================================
 
-def main():
+def main(argv=None):
 
     parser = argparse.ArgumentParser(
         description=(
@@ -1467,24 +1477,13 @@ def main():
     generate_parser.add_argument(
         "--subject",
         required=True,
-        choices=[
-            "mathematics",
-            "physics",
-            "chemistry",
-            "biology",
-        ],
+        choices=list(SUBJECTS),
     )
 
     generate_parser.add_argument(
         "--type",
         default="standard",
-        choices=[
-            "standard",
-            "riddle",
-            "true_false",
-            "speed_race",
-            "problem_of_day",
-        ],
+        choices=list(QUESTION_TYPES),
     )
 
     generate_parser.add_argument(
@@ -1507,12 +1506,7 @@ def main():
     forecast_parser.add_argument(
         "--subject",
         required=True,
-        choices=[
-            "mathematics",
-            "physics",
-            "chemistry",
-            "biology",
-        ],
+        choices=list(SUBJECTS),
     )
 
     forecast_parser.add_argument(
@@ -1542,7 +1536,7 @@ def main():
         default=10,
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     print(
         "Loading Quiz Intelligence corpus..."
@@ -1554,51 +1548,64 @@ def main():
         f"Loaded {len(corpus.records)} usable questions."
     )
 
-    if args.command == "generate":
+    from src.llm.errors import LLMError
 
-        data = generate_questions(
-            corpus,
-            subject=args.subject,
-            question_type=args.type,
-            count=args.count,
-            topic=args.topic,
+    try:
+        if args.command == "generate":
+
+            data = generate_questions(
+                corpus,
+                subject=args.subject,
+                question_type=args.type,
+                count=args.count,
+                topic=args.topic,
+                purpose="generation",
+            )
+
+            print_generation(
+                data
+            )
+
+            return
+
+        if args.command == "forecast":
+
+            data = forecast(
+                corpus,
+                subject=args.subject,
+                question_type=args.type,
+                count=args.count,
+            )
+
+            print_forecast(
+                data
+            )
+
+            return
+
+        if args.command == "search":
+
+            results = search(
+                corpus,
+                args.query,
+                args.count,
+            )
+
+            print_search(
+                results
+            )
+
+            return
+
+    except LLMError as error:
+
+        print(
+            f"Error: {error}",
+            file=sys.stderr,
         )
 
-        print_generation(
-            data
-        )
-
-        return
-
-    if args.command == "forecast":
-
-        data = forecast(
-            corpus,
-            subject=args.subject,
-            question_type=args.type,
-            count=args.count,
-        )
-
-        print_forecast(
-            data
-        )
-
-        return
-
-    if args.command == "search":
-
-        results = search(
-            corpus,
-            args.query,
-            args.count,
-        )
-
-        print_search(
-            results
-        )
-
-        return
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -41,8 +41,11 @@ LETTER_RE = re.compile(
     re.I,
 )
 
+# "Answer"/"Ans" must be whole words ("Another" and "Answers" are not answer
+# markers), and the bare shorthand "A" needs an explicit separator, so a
+# wrapped line such as "A student pushes ..." stays part of its question.
 ANSWER_RE = re.compile(
-    r"^\s*(?:ANSWER|ANS|A)\s*[:=\-\.]?\s*(?P<answer>.*)$",
+    r"^\s*(?:(?:ANSWER|ANS)\b\s*[:=\-\.]?|A\s*[:=\.])\s*(?P<answer>.*)$",
     re.I,
 )
 

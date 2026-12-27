@@ -1,0 +1,16 @@
+{
+  "_note": "Spend caps in USD. The project has a $25 Anthropic API credit. Purpose caps follow the approved roadmap; the gap up to the total is the reserve. Raising any cap is the project owner's decision. Also set the Console workspace spend limit to the same total.",
+  "enabled": true,
+  "total_cap_usd": 25.0,
+  "warn_fraction": 0.8,
+  "purposes": {
+    "taxonomy_labelling": 1.0,
+    "grading_fallback": 3.0,
+    "analysis_narrative": 0.5,
+    "live_generation": 1.0,
+    "generation": 6.0,
+    "explanations": 3.0,
+    "simulation_checks": 0.5,
+    "dev_testing": 1.0
+  }
+}
