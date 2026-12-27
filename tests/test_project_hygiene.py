@@ -11,6 +11,7 @@ REPO = Path(__file__).resolve().parent.parent
 DISTRIBUTIONS = {
     "streamlit": "streamlit",
     "google": "google-genai",
+    "anthropic": "anthropic",
     "lxml": "lxml",
     "pymupdf": "pymupdf",
 }
