@@ -10,7 +10,6 @@ REPO = Path(__file__).resolve().parent.parent
 # import name -> distribution name, for third-party packages the code uses
 DISTRIBUTIONS = {
     "streamlit": "streamlit",
-    "google": "google-genai",
     "anthropic": "anthropic",
     "lxml": "lxml",
     "pymupdf": "pymupdf",
@@ -103,7 +102,11 @@ def test_readme_documents_setup_running_testing_and_configuration():
         "pip install -r requirements.txt",
         "streamlit run app.py",
         "pytest",
-        "GEMINI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "QI_LLM_GRADING",
+        "data/llm_budget.json",
+        "src.llm.status",
+        "src.tools.grading_eval",
         "QI_RAW_ROOT",
         "QI_CORPUS_PATH",
         "src.tools.backup_data",
@@ -124,3 +127,11 @@ def test_requirements_list_only_libraries_the_code_imports():
     }
 
     assert declared == needed, f"unused: {sorted(declared - needed)}"
+
+
+def test_the_repository_no_longer_depends_on_or_mentions_gemini():
+    for path in [REPO / "README.md", REPO / "requirements.txt", REPO / "app.py", *(REPO / "src").rglob("*.py")]:
+        text = path.read_text(encoding="utf-8-sig").lower()
+
+        assert "gemini" not in text, path
+        assert "google-genai" not in text and "google.genai" not in text, path

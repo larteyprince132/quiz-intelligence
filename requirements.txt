@@ -5,7 +5,6 @@
 
 # Used by the app and the AI engine
 streamlit==1.68.0
-google-genai==3.9.0
 anthropic==2.25.0
 
 # Used by the document ingestion pipeline

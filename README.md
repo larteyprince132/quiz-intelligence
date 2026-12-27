@@ -14,7 +14,7 @@ Formats: standard, speed race, problem of the day, riddle, true/false.
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-export GEMINI_API_KEY=your-key                          # PowerShell: $env:GEMINI_API_KEY="your-key"
+export ANTHROPIC_API_KEY=your-key                       # PowerShell: $env:ANTHROPIC_API_KEY="your-key"
 streamlit run app.py
 ```
 
@@ -35,7 +35,10 @@ python -m src.ai.quiz_ai forecast --subject chemistry
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | – | API key for the (current) Gemini engine |
+| `ANTHROPIC_API_KEY` | – | your Anthropic API key (or sign in with `ant auth login`). Without it the app still runs; only AI features are unavailable |
+| `QI_LLM_GRADING` | off | set to `1` to let the AI marker decide *ambiguous* answers (spend is capped, see below) |
+| `QI_LLM_DISABLED` | off | set to `1` to switch every model call off |
+| `QI_MODEL_BULK` / `QI_MODEL_ANALYSIS` | `claude-haiku-5-5` / `claude-sonnet-5-6` | which Claude models do cheap bulk work and stronger analysis |
 | `QI_RAW_ROOT` | `data/raw` | folder with the raw NSMQ files (`SMQ BIBLES`); **set this on your machine** before running the ingestion steps |
 | `QI_SOFFICE` | found on `PATH` / usual install folders | LibreOffice's `soffice`, used for `.doc` conversion |
 | `QI_SAMPLE_DOCX` | `<raw root>/sample.docx` | one `.docx` used by `extract_docx.py` |
@@ -125,6 +128,42 @@ keyword winner), `classifier` (a local TF-IDF model, only when it is clearly ahe
 accuracy, which measures agreement with the keyword rules, not real correctness: label a
 sample in `seeds.csv` to measure that.
 
+### Using Claude without overspending
+
+All model calls go through `src/llm`. Before **every** call the budget guard checks the
+worst-case cost against the caps in `data/llm_budget.json` (a total cap for the whole $25
+credit and one cap per purpose) and refuses the call if it could pass one. Every call, its
+tokens and its cost are logged in the state database, and identical requests are answered
+from a cache for free.
+
+```bash
+python -m src.llm.status              # where does the credit stand?   (--json for scripts)
+export QI_LLM_DISABLED=1              # emergency off switch for every model call
+```
+
+Raising a cap is the project owner's decision (edit `data/llm_budget.json`); also set the
+workspace spend limit in the Anthropic Console to the same total. Prices live in
+`src/llm/pricing.py` (dated) and can be overridden in `data/llm_prices.json`.
+
+### Marking answers
+
+Grading is tiered and mostly free: (1) case, punctuation, numbers, units, lists and formulae;
+(2) British/American spellings, plurals and one slip in the stem of a long word; (3) only for
+*ambiguous* wording, a small model (Haiku) when `QI_LLM_GRADING=1`. Related-but-different terms
+(nitrate/nitrite, ethanol/ethanal) are never forgiven for free, and without the AI marker an
+ambiguous answer is simply marked wrong. To measure it on your own answers:
+
+```bash
+python -m src.tools.grading_eval --cases my_labelled_answers.csv                  # free tiers only
+python -m src.tools.grading_eval --cases my_labelled_answers.csv --use-llm        # shows the worst-case cost
+python -m src.tools.grading_eval --cases my_labelled_answers.csv --use-llm --yes --max-cost 0.25
+```
+
+The CSV needs the columns `expected, student, human` (`y`/`n`; optional `question`, `variants`).
+`data/grading_eval/example_cases.csv` shows the format. The target is >= 95% agreement on 200
+answers; the tool reports accuracy with a confidence interval and lists false accepts (the
+harmful error) separately.
+
 ### Databases
 
 The JSONL files stay the source of truth. Two SQLite databases (both git-ignored) sit beside them:
@@ -154,7 +193,8 @@ decision.
 
 ```
 app.py                      Streamlit app
-src/ai/quiz_ai.py           corpus + BM25 retrieval, pattern profile, Gemini calls
+src/ai/quiz_ai.py           corpus + BM25 retrieval, pattern profile, question generation prompts
+src/llm/                    the one place the app calls Claude: prices, spend guard, client, answer judge
 src/grading.py              local answer grading
 src/constants.py            subjects and question types (single source of truth)
 src/config.py               paths (environment-overridable)

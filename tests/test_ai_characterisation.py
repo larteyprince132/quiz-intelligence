@@ -1,228 +1,132 @@
-"""Characterisation tests for the Gemini caller and question generation.
+"""Tests for the AI engine's use of Claude: question generation and forecasting.
 
-No network access and no API key are needed: the client is faked.
+The model is always faked: no network access, no API key and no spend.
 """
 
 import json
+from types import SimpleNamespace
 
 import pytest
-from google.genai import errors
 
 from src.ai import quiz_ai
+from src.llm import factory
+from src.llm.errors import BudgetExceeded
 
 
-class FakeResponse:
-    def __init__(self, text):
-        self.text = text
+def llm_result(data, cost=0.0007):
+    return SimpleNamespace(
+        data=data, text=json.dumps(data), model="claude-haiku-5-5", purpose="p",
+        cost_usd=cost, request_id="req_1", cached=False,
+    )
 
 
-class FakeClient:
-    """Replays a scripted list of outcomes (text or Exception)."""
+class StubClient:
+    """Stands in for the real LLMClient: records every request."""
 
-    def __init__(self, outcomes):
-        self.outcomes = list(outcomes)
+    def __init__(self, data=None, error=None):
+        self.data = data if data is not None else {"questions": []}
+        self.error = error
         self.calls = []
-        self.models = self
 
-    def generate_content(self, model, contents, config=None):
-        self.calls.append(model)
-        outcome = self.outcomes.pop(0) if self.outcomes else self.outcomes_default
-        if isinstance(outcome, Exception):
-            raise outcome
-        return FakeResponse(outcome)
+    def complete(self, **kwargs):
+        self.calls.append(kwargs)
 
-    outcomes_default = '{"questions": []}'
+        if self.error:
+            raise self.error
+
+        return llm_result(self.data)
 
 
 @pytest.fixture
-def sleeps(monkeypatch):
-    recorded = []
-    monkeypatch.setattr(quiz_ai.time, "sleep", lambda s: recorded.append(s))
-    return recorded
-
-
-def use_client(monkeypatch, client):
-    monkeypatch.setattr(quiz_ai, "get_client", lambda: client)
+def stub(monkeypatch):
+    client = StubClient()
+    monkeypatch.setattr(factory, "get_client", lambda: client)
     return client
 
 
-# ----------------------------------------------------------------- get_client
+# ------------------------------------------------------------------- call_llm
 
-def test_get_client_requires_api_key(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_call_llm_sends_the_prompt_with_schema_purpose_model_and_limits(stub):
+    quiz_ai.call_llm("hello", purpose="generation", schema=quiz_ai.GENERATION_SCHEMA, max_tokens=1234)
 
-    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
-        quiz_ai.get_client()
-
-
-# ---------------------------------------------------------------- call_gemini
-
-def server_error(code=503):
-    return errors.ServerError(code, {"error": {"message": "boom", "status": "UNAVAILABLE"}})
-
-
-def client_error(code, message="bad"):
-    return errors.ClientError(code, {"error": {"message": message, "status": "ERR"}})
+    call = stub.calls[0]
+    assert call["prompt"] == "hello"
+    assert call["purpose"] == "generation"
+    assert call["schema"] is quiz_ai.GENERATION_SCHEMA
+    assert call["model"] == "bulk"
+    assert call["max_tokens"] == 1234
+    assert call["effort"] == "low"
+    assert call["use_cache"] is False, "generated quizzes must stay varied, so identical prompts are not cached"
 
 
-def test_call_gemini_returns_parsed_json(monkeypatch, sleeps):
-    client = use_client(monkeypatch, FakeClient(['{"questions": [1]}']))
+def test_call_llm_returns_the_client_result(stub):
+    stub.data = {"questions": [{"question": "Q?"}]}
 
-    assert quiz_ai.call_gemini("prompt") == {"questions": [1]}
-    assert client.calls == [quiz_ai.FALLBACK_MODELS[0]]
+    result = quiz_ai.call_llm("hello", purpose="generation", schema=quiz_ai.GENERATION_SCHEMA)
 
-
-def test_call_gemini_extracts_json_object_from_surrounding_text(monkeypatch, sleeps):
-    use_client(monkeypatch, FakeClient(['Sure! {"a": 1} Hope that helps.']))
-
-    assert quiz_ai.call_gemini("prompt") == {"a": 1}
+    assert result.data == {"questions": [{"question": "Q?"}]}
+    assert result.cost_usd == pytest.approx(0.0007)
 
 
-def test_call_gemini_extracts_json_array_from_surrounding_text(monkeypatch, sleeps):
-    # Regression: an embedded array used to be mangled by the object regex.
-    use_client(monkeypatch, FakeClient(['Here: [{"q": 1}, {"q": 2}] done']))
+def test_budget_and_other_llm_errors_propagate_to_the_caller(monkeypatch):
+    monkeypatch.setattr(factory, "get_client", lambda: StubClient(error=BudgetExceeded("cap reached")))
 
-    assert quiz_ai.call_gemini("prompt") == [{"q": 1}, {"q": 2}]
-
-
-def test_call_gemini_retries_transient_error_with_backoff(monkeypatch, sleeps):
-    client = use_client(
-        monkeypatch,
-        FakeClient([server_error(503), server_error(503), '{"ok": true}']),
-    )
-
-    assert quiz_ai.call_gemini("prompt") == {"ok": True}
-    assert sleeps == [1, 2]
-    assert len(client.calls) == 3
-    assert set(client.calls) == {quiz_ai.FALLBACK_MODELS[0]}
+    with pytest.raises(BudgetExceeded, match="cap reached"):
+        quiz_ai.call_llm("hello", purpose="generation", schema=quiz_ai.GENERATION_SCHEMA)
 
 
-@pytest.mark.parametrize("code", [429, 500, 502, 503, 504])
-def test_call_gemini_retries_every_transient_status(monkeypatch, sleeps, code):
-    error = client_error(code) if code == 429 else server_error(code)
-    client = use_client(monkeypatch, FakeClient([error, '{"ok": 1}']))
-
-    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
-    assert len(client.calls) == 2
-
-
-def test_call_gemini_retries_network_errors(monkeypatch, sleeps):
-    client = use_client(
-        monkeypatch, FakeClient([ConnectionError("reset"), TimeoutError("slow"), '{"ok": 1}'])
-    )
-
-    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
-    assert len(client.calls) == 3
-
-
-def test_call_gemini_falls_back_to_next_model_after_three_failures(monkeypatch, sleeps):
-    outcomes = [client_error(429)] * 3 + ['{"ok": 1}']
-    client = use_client(monkeypatch, FakeClient(outcomes))
-
-    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
-    assert client.calls[:3] == [quiz_ai.FALLBACK_MODELS[0]] * 3
-    assert client.calls[3] == quiz_ai.FALLBACK_MODELS[1]
-
-
-def test_call_gemini_raises_non_retryable_error_immediately(monkeypatch, sleeps):
-    client = use_client(monkeypatch, FakeClient([ValueError("API key not valid")]))
-
-    with pytest.raises(ValueError):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 1
-    assert sleeps == []
-
-
-@pytest.mark.parametrize("code", [400, 401, 403, 404])
-def test_call_gemini_does_not_retry_client_errors(monkeypatch, sleeps, code):
-    client = use_client(monkeypatch, FakeClient([client_error(code)] * 99))
-
-    with pytest.raises(errors.ClientError):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 1
-
-
-def test_retryability_is_not_decided_by_digits_in_the_message(monkeypatch, sleeps):
-    # Regression: "5000" contains "500", which used to make a non-transient
-    # error look retryable and burn 15 calls across every fallback model.
-    error = client_error(400, "Invalid argument: max 5000 items")
-    client = use_client(monkeypatch, FakeClient([error] * 99))
-
-    with pytest.raises(errors.ClientError):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 1
-
-    client = use_client(monkeypatch, FakeClient([Exception("Invalid: 5000 items")] * 99))
-
-    with pytest.raises(Exception, match="5000 items"):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 1
-
-
-def test_call_gemini_gives_up_after_all_models_fail(monkeypatch, sleeps):
-    client = use_client(monkeypatch, FakeClient([server_error(500)] * 99))
-
-    with pytest.raises(RuntimeError, match="All Gemini models failed"):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
-
-
-def test_invalid_json_is_retried(monkeypatch, sleeps):
-    # Regression: a malformed reply used to abort the whole call.
-    client = use_client(monkeypatch, FakeClient(["not json at all", '{"ok": 1}']))
-
-    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
-    assert len(client.calls) == 2
-    assert sleeps == [1]
-
-
-def test_empty_response_is_retried(monkeypatch, sleeps):
-    client = use_client(monkeypatch, FakeClient(["", '{"ok": 1}']))
-
-    assert quiz_ai.call_gemini("prompt") == {"ok": 1}
-    assert len(client.calls) == 2
-
-
-def test_persistently_invalid_json_ends_with_a_clear_error(monkeypatch, sleeps):
-    client = use_client(monkeypatch, FakeClient(["nope"] * 99))
-
-    with pytest.raises(RuntimeError, match="All Gemini models failed.*invalid JSON"):
-        quiz_ai.call_gemini("prompt")
-
-    assert len(client.calls) == 3 * len(quiz_ai.FALLBACK_MODELS)
-
-
-def test_quiz_ai_imports_without_the_gemini_sdk(monkeypatch):
-    # The app should start (and the corpus/analytics code should be usable)
-    # even if the Gemini SDK is missing or later replaced.
+def test_the_corpus_code_loads_without_the_anthropic_sdk(monkeypatch):
     import importlib
     import sys
 
     monkeypatch.delitem(sys.modules, "src.ai.quiz_ai", raising=False)
-    monkeypatch.setitem(sys.modules, "google", None)
-    monkeypatch.setitem(sys.modules, "google.genai", None)
+    monkeypatch.setitem(sys.modules, "anthropic", None)
 
     module = importlib.import_module("src.ai.quiz_ai")
 
     assert hasattr(module, "Corpus")
 
 
+def test_the_schemas_describe_what_the_app_reads():
+    question = quiz_ai.GENERATION_SCHEMA["properties"]["questions"]["items"]
+
+    assert set(question["required"]) == {"question", "answer", "solution", "topic", "difficulty", "style_notes"}
+    assert question["properties"]["difficulty"]["type"] == "integer"
+    assert question["additionalProperties"] is False
+
+    forecast = quiz_ai.FORECAST_SCHEMA["properties"]["forecast"]["items"]
+    assert {"topic", "concept", "likelihood", "reason", "possible_question_direction"} == set(forecast["required"])
+
+
+def test_nothing_in_the_engine_still_refers_to_gemini():
+    import inspect
+
+    source = inspect.getsource(quiz_ai).lower()
+
+    assert "gemini" not in source
+    assert "google" not in source
+
+
 # ----------------------------------------------------------- generate_questions
+
+class PromptList(list):
+    """The prompts sent, plus the full keyword arguments of each call."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
 
 @pytest.fixture
 def captured_generation(monkeypatch, tmp_path, sample_corpus):
-    prompts = []
+    prompts = PromptList()
 
-    def fake_call(prompt):
+    def fake_call(prompt, **kwargs):
         prompts.append(prompt)
-        return {"questions": [{"question": "Q?", "answer": "A", "topic": "mechanics"}]}
+        prompts.calls.append(kwargs)
+        return llm_result({"questions": [{"question": "Q?", "answer": "A", "topic": "mechanics"}]})
 
-    monkeypatch.setattr(quiz_ai, "call_gemini", fake_call)
+    monkeypatch.setattr(quiz_ai, "call_llm", fake_call)
     monkeypatch.setattr(quiz_ai, "OUTPUT_DIR", tmp_path / "ai_outputs")
     return prompts
 
@@ -307,10 +211,14 @@ def test_forecast_prompt_uses_pattern_profile_and_recent_examples(
     monkeypatch, tmp_path, sample_corpus
 ):
     prompts = []
-    monkeypatch.setattr(
-        quiz_ai, "call_gemini",
-        lambda prompt: prompts.append(prompt) or {"forecast": []},
-    )
+    kwargs_seen = []
+
+    def fake_call(prompt, **kwargs):
+        prompts.append(prompt)
+        kwargs_seen.append(kwargs)
+        return llm_result({"forecast": []})
+
+    monkeypatch.setattr(quiz_ai, "call_llm", fake_call)
     monkeypatch.setattr(quiz_ai, "OUTPUT_DIR", tmp_path / "ai_outputs")
 
     output = quiz_ai.forecast(sample_corpus, subject="physics", count=4)
@@ -325,6 +233,8 @@ def test_forecast_prompt_uses_pattern_profile_and_recent_examples(
     assert [row["topic"] for row in output["pattern_profile"]][0] == "mechanics"
     assert (tmp_path / "ai_outputs" / "latest_forecast.json").exists()
     assert output["output_path"].startswith(str(tmp_path / "ai_outputs" / "forecast_"))
+    assert kwargs_seen[0]["purpose"] == "analysis_narrative"
+    assert kwargs_seen[0]["schema"] is quiz_ai.FORECAST_SCHEMA
 
 
 def test_generate_questions_normalises_question_type_alias(sample_corpus, captured_generation):
@@ -334,3 +244,72 @@ def test_generate_questions_normalises_question_type_alias(sample_corpus, captur
 
     assert "TARGET QUESTION TYPE:\nspeed_race" in captured_generation[0]
     assert output["question_type"] == "speed_race"
+
+
+# ------------------------------------------------- budget purposes and metadata
+
+def test_live_quizzes_use_the_small_live_generation_budget_by_default(sample_corpus, captured_generation):
+    quiz_ai.generate_questions(sample_corpus, "physics", "standard", 5)
+
+    call = captured_generation.calls[0]
+    assert call["purpose"] == "live_generation"
+    assert call["model"] == "bulk"
+    assert call["schema"] is quiz_ai.GENERATION_SCHEMA
+
+
+def test_pool_building_can_use_the_generation_budget_and_the_stronger_model(sample_corpus, captured_generation):
+    quiz_ai.generate_questions(sample_corpus, "physics", "standard", 5, purpose="generation", model="analysis")
+
+    call = captured_generation.calls[0]
+    assert (call["purpose"], call["model"]) == ("generation", "analysis")
+
+
+@pytest.mark.parametrize("count, expected", [(1, 1400), (5, 3000), (20, 8000), (100, 8000)])
+def test_the_output_limit_grows_with_the_number_of_questions_but_is_capped(
+    sample_corpus, captured_generation, count, expected
+):
+    quiz_ai.generate_questions(sample_corpus, "physics", "standard", count)
+
+    assert captured_generation.calls[0]["max_tokens"] == expected
+
+
+def test_the_saved_output_records_what_the_model_call_cost(sample_corpus, captured_generation):
+    output = quiz_ai.generate_questions(sample_corpus, "physics", "standard", 2)
+
+    assert output["llm"] == {
+        "purpose": "live_generation", "model": "claude-haiku-5-5",
+        "cost_usd": pytest.approx(0.0007), "request_id": "req_1", "cached": False,
+    }
+    saved = json.loads(open(output["output_path"], encoding="utf-8").read())
+    assert saved["llm"]["cost_usd"] == pytest.approx(0.0007)
+
+
+def test_the_prompt_no_longer_asks_for_hand_written_json(sample_corpus, captured_generation):
+    # The JSON shape is enforced by the schema, not described in the prompt.
+    quiz_ai.generate_questions(sample_corpus, "physics", "standard", 2)
+
+    assert "Return ONLY valid JSON" not in captured_generation[0]
+    assert "difficulty" in captured_generation[0]
+
+
+def test_the_command_line_builds_pools_on_the_generation_budget(monkeypatch, sample_corpus, tmp_path, captured_generation):
+    monkeypatch.setattr(quiz_ai, "Corpus", lambda: sample_corpus)
+
+    quiz_ai.main(["generate", "--subject", "physics", "--count", "2"])
+
+    assert captured_generation.calls[0]["purpose"] == "generation"
+
+
+def test_the_command_line_reports_llm_problems_in_one_line_with_a_failing_exit_code(
+    monkeypatch, sample_corpus, tmp_path, capsys
+):
+    monkeypatch.setattr(quiz_ai, "Corpus", lambda: sample_corpus)
+    monkeypatch.setattr(quiz_ai, "OUTPUT_DIR", tmp_path / "out")
+    monkeypatch.setattr(factory, "get_client", lambda: StubClient(error=BudgetExceeded("the 'generation' cap is used up")))
+
+    code = quiz_ai.main(["generate", "--subject", "physics", "--count", "2"])
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "the 'generation' cap is used up" in captured.err
+    assert "Traceback" not in captured.err

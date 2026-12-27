@@ -340,3 +340,102 @@ def test_subject_is_fixed_when_the_quiz_starts(app, monkeypatch):
     answer(app, "co")
 
     assert [e.value for e in app.error] == ["Not quite."]
+
+
+# ------------------------------------------------------------ tiered grading UI
+
+class AppJudge:
+    def __init__(self, correct=True, reason="same meaning", error=None):
+        from src.llm.judge import JudgeVerdict
+
+        self.verdict = JudgeVerdict(correct=correct, reason=reason, cost_usd=0.0003, error=error)
+        self.calls = []
+
+    def judge(self, question, expected, student, variants=()):
+        self.calls.append((question, expected, student))
+        return self.verdict
+
+
+def use_judge(monkeypatch, judge):
+    from src.llm import factory
+
+    monkeypatch.setattr(factory, "get_judge", lambda: judge)
+
+
+def photosynthesis(monkeypatch):
+    one_question(monkeypatch, {
+        "question": "Name the process by which plants make food.", "answer": "Photosynthesis", "topic": "plants",
+    })
+
+
+def test_a_small_spelling_slip_is_accepted_and_explained(app, monkeypatch):
+    photosynthesis(monkeypatch)
+    use_judge(monkeypatch, None)
+    start(app)
+    answer(app, "photosinthesis")
+
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+    assert any("spelling" in c.value.lower() and "Photosynthesis" in c.value for c in app.caption)
+
+
+def test_without_the_judge_a_paraphrase_is_simply_marked_wrong(app, monkeypatch):
+    photosynthesis(monkeypatch)
+    use_judge(monkeypatch, None)
+    start(app)
+    answer(app, "the process of photosynthesis")
+
+    assert [e.value for e in app.error] == ["Not quite."]
+
+
+def test_the_ai_marker_can_accept_a_paraphrase_and_says_so(app, monkeypatch):
+    photosynthesis(monkeypatch)
+    judge = AppJudge(correct=True, reason="Same process, described in words.")
+    use_judge(monkeypatch, judge)
+    start(app)
+    answer(app, "the process of photosynthesis")
+
+    assert [s.value for s in app.success] == ["Correct! Excellent work."]
+    assert len(judge.calls) == 1
+    assert any("AI marker" in c.value and "Same process" in c.value for c in app.caption)
+
+
+def test_the_ai_marker_can_reject_and_the_reason_is_shown(app, monkeypatch):
+    photosynthesis(monkeypatch)
+    use_judge(monkeypatch, AppJudge(correct=False, reason="Names respiration as well."))
+    start(app)
+    answer(app, "photosynthesis or respiration")
+
+    assert [e.value for e in app.error] == ["Not quite."]
+    assert any("Names respiration as well." in c.value for c in app.caption)
+
+
+def test_an_answer_that_could_not_be_checked_is_not_counted_and_is_labelled(app, monkeypatch):
+    photosynthesis(monkeypatch)
+    use_judge(monkeypatch, AppJudge(correct=None, error="budget"))
+    start(app)
+    answer(app, "the process of photosynthesis")
+
+    assert not app.success
+    assert any("could not be checked" in w.value.lower() for w in app.warning)
+    assert "Photosynthesis" in [m.value for m in app.markdown], "the correct answer is still shown"
+
+
+def test_the_judge_is_not_consulted_for_answers_the_free_tiers_decide(app, monkeypatch):
+    photosynthesis(monkeypatch)
+    judge = AppJudge()
+    use_judge(monkeypatch, judge)
+    start(app)
+    answer(app, "London")
+
+    assert judge.calls == []
+    assert [e.value for e in app.error] == ["Not quite."]
+
+
+def test_the_ai_marker_is_off_unless_the_owner_enables_it(app, monkeypatch):
+    # No patch here: the real factory must return None when QI_LLM_GRADING is not set.
+    monkeypatch.delenv("QI_LLM_GRADING", raising=False)
+    photosynthesis(monkeypatch)
+    start(app)
+    answer(app, "the process of photosynthesis")
+
+    assert [e.value for e in app.error] == ["Not quite."]

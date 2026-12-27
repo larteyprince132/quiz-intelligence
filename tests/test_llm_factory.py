@@ -48,3 +48,21 @@ def test_a_broken_budget_file_switches_the_judge_off_instead_of_crashing_the_app
 
 def test_the_shipped_budget_file_loads():
     assert budget_module.load_budget(budget_module.BUDGET_FILE).total_cap_usd == 25.0
+
+
+def test_a_missing_budget_file_blocks_all_spending_with_a_clear_message(wired):
+    from src.llm.errors import LLMUnavailable
+
+    budget_module.BUDGET_FILE.unlink()
+
+    with pytest.raises(LLMUnavailable, match="budget file .* is missing"):
+        factory.get_client()
+
+
+def test_an_invalid_budget_file_blocks_all_spending_with_a_clear_message(wired):
+    from src.llm.errors import LLMUnavailable
+
+    budget_module.BUDGET_FILE.write_text(json.dumps({"total_cap_usd": -5, "purposes": {"x": 1}}), encoding="utf-8")
+
+    with pytest.raises(LLMUnavailable, match="invalid.*total_cap_usd"):
+        factory.get_client()

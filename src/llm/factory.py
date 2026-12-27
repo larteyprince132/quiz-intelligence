@@ -10,6 +10,7 @@ from src import config
 from src.db import state_db
 from src.llm import budget as budget_module
 from src.llm.client import LLMClient
+from src.llm.errors import LLMError, LLMUnavailable
 from src.llm.judge import LLMJudge
 
 
@@ -19,9 +20,22 @@ def get_client():
     conn = state_db.connect(config.STATE_DB)
     state_db.create_schema(conn)
 
-    guard = budget_module.BudgetGuard(conn, budget_module.load_budget())
+    # No readable budget means no spending: fail closed, with a clear reason.
+    try:
+        budget = budget_module.load_budget()
 
-    return LLMClient(conn, guard)
+    except FileNotFoundError as error:
+        raise LLMUnavailable(
+            f"The budget file {budget_module.BUDGET_FILE} is missing, so model calls are blocked. "
+            "Run from the repository root or restore data/llm_budget.json."
+        ) from error
+
+    except ValueError as error:
+        raise LLMUnavailable(
+            f"The budget file {budget_module.BUDGET_FILE} is invalid ({error}), so model calls are blocked."
+        ) from error
+
+    return LLMClient(conn, budget_module.BudgetGuard(conn, budget))
 
 
 def get_judge():
@@ -35,5 +49,5 @@ def get_judge():
     try:
         return LLMJudge(get_client())
 
-    except (OSError, ValueError):
+    except (LLMError, OSError, ValueError):
         return None

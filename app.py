@@ -4,7 +4,8 @@ import streamlit as st
 from src.ai.quiz_ai import Corpus, generate_questions
 from src import config
 from src.constants import QUESTION_TYPES, SUBJECTS
-from src.grading import is_correct as grade_answer
+from src.grading import grade_answer
+from src.llm import factory as llm_factory
 
 
 # =========================================================
@@ -394,17 +395,24 @@ if (
                 or subject
             )
 
-            is_correct = grade_answer(
+            # Tiered, mostly free: normalisation, spelling tolerance, and
+            # only for genuinely ambiguous wording the AI marker (which is
+            # off unless QI_LLM_GRADING=1 and is capped by the budget file).
+            grade = grade_answer(
                 answer,
                 correct_answer,
                 variants=question.get(
                     "answer_variants",
                     [],
                 ),
+                question=question_text,
                 case_sensitive_formulae=(
                     quiz_subject == "chemistry"
                 ),
+                judge=llm_factory.get_judge(),
             )
+
+            is_correct = grade.verdict == "correct"
 
 
             if is_correct:
@@ -421,6 +429,9 @@ if (
                     "student_answer": answer.strip(),
                     "correct_answer": correct_answer,
                     "correct": is_correct,
+                    "grade_verdict": grade.verdict,
+                    "grade_method": grade.method,
+                    "grade_reason": grade.reason,
                 }
             )
 
@@ -445,23 +456,64 @@ if (
 
         # Graded once, at submit time; the feedback must agree with
         # the stored result and the final score.
-        if st.session_state.results[-1]["correct"]:
+        last = st.session_state.results[-1]
+
+        if last["correct"]:
 
             st.success(
                 "🎉 Correct! Excellent work."
             )
 
+            if last["grade_method"] in (
+                "spelling",
+                "plural",
+                "fuzzy",
+            ):
+
+                st.caption(
+                    "Accepted despite a small spelling "
+                    "difference. The expected answer was: "
+                    f"{correct_answer}"
+                )
+
+            elif last["grade_method"] == "llm":
+
+                st.caption(
+                    "Checked by the AI marker: "
+                    f"{last['grade_reason']}"
+                )
+
         else:
 
-            st.error(
-                "❌ Not quite."
-            )
+            if last["grade_verdict"] == "uncertain":
+
+                st.warning(
+                    "This answer could not be checked "
+                    "automatically, so it was not counted "
+                    "as correct."
+                )
+
+            else:
+
+                st.error(
+                    "❌ Not quite."
+                )
 
             st.markdown(
                 f"### Correct answer"
             )
 
             st.write(correct_answer)
+
+            if (
+                last["grade_method"] == "llm"
+                and last["grade_reason"]
+            ):
+
+                st.caption(
+                    "AI marker: "
+                    f"{last['grade_reason']}"
+                )
 
 
         # -------------------------------------------------
