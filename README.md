@@ -128,6 +128,33 @@ keyword winner), `classifier` (a local TF-IDF model, only when it is clearly ahe
 accuracy, which measures agreement with the keyword rules, not real correctness: label a
 sample in `seeds.csv` to measure that.
 
+### Topic priorities and the forecast
+
+```bash
+python -m src.db.corpus_db            # the corpus database (after the pipeline and topic labelling)
+python -m src.analytics.priorities    # data/processed/analytics/topic_priorities.json + a printed summary
+streamlit run app.py                  # then open "Topic priorities" in the sidebar
+python -m src.analytics.narrative     # optional AI study notes: shows the cost, spends nothing (add --yes)
+```
+
+**What it does.** For each subject it measures how much of each season's labelled questions were on
+each topic, then forecasts the share for the next season: a recency-weighted average (half-life 3
+seasons) with an 80% range taken from how much the share has actually moved between seasons. It
+also reports how often a *paper* contained the topic, the trend, and the real past questions behind
+the top topics. Everything is computed locally; the model only writes the optional study notes.
+
+**How far to trust it.** The report always runs a **backtest**: each past season is forecast using
+only earlier seasons and compared with what happened, against two naive rules ("same as last
+season", "long-run average"). The verdict is written from those numbers and says plainly when the
+forecast does *not* beat them. A half-life table shows how much the weighting matters. Only the
+high-precision labels (`seed`, `weak`) are used unless you pass `--include-classifier`, and a
+subject with fewer than 3 seasons is listed but not forecast.
+
+**What it is not.** With roughly a dozen seasons the ranges are wide, topic names come from a draft
+taxonomy until you approve it, and it is a forecast of *how much of a paper each topic tends to
+take*, never a prediction of exact questions. The AI study notes see only the computed statistics;
+any note containing a number that is not in them is withheld.
+
 ### Using Claude without overspending
 
 All model calls go through `src/llm`. Before **every** call the budget guard checks the
@@ -201,6 +228,8 @@ decision.
 ```
 app.py                      Streamlit app
 src/ai/quiz_ai.py           corpus + BM25 retrieval, pattern profile, question generation prompts
+src/analytics/              topic series, forecast, backtest, evidence, question style, report, AI notes
+pages/                      extra Streamlit pages (Topic priorities)
 src/llm/                    the one place the app calls Claude: prices, spend guard, client, answer judge
 src/grading.py              local answer grading
 src/constants.py            subjects and question types (single source of truth)

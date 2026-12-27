@@ -32,7 +32,7 @@ def requirement_names(path):
 
 def imported_top_level_modules():
     modules = set()
-    files = [REPO / "app.py", *sorted((REPO / "src").rglob("*.py"))]
+    files = [REPO / "app.py", *sorted((REPO / "pages").glob("*.py")), *sorted((REPO / "src").rglob("*.py"))]
 
     for path in files:
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
@@ -107,6 +107,8 @@ def test_readme_documents_setup_running_testing_and_configuration():
         "data/llm_budget.json",
         "src.llm.status",
         "src.tools.grading_eval",
+        "src.analytics.priorities",
+        "backtest",
         "QI_RAW_ROOT",
         "QI_CORPUS_PATH",
         "src.tools.backup_data",

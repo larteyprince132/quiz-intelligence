@@ -167,10 +167,15 @@ def make_verdict(summary):
     model = summary["model"]
     points = lambda value: f"{value * 100:.1f}"                      # noqa: E731
 
+    overlap_note = (
+        " With so few topics this overlap is not informative."
+        if summary["chance_top_k"] >= 0.8 else ""
+    )
+
     parts = [
         f"Tested on {summary['test_seasons']} past subject-seasons: the forecast's top-{summary['k']} "
         f"topics overlapped the real top-{summary['k']} by {model['top_k_overlap']:.0%} "
-        f"(chance would be {summary['chance_top_k']:.0%}).",
+        f"(chance would be {summary['chance_top_k']:.0%}).{overlap_note}",
         f"Its average error was {points(model['mae'])} percentage points of a season's questions, versus "
         f"{points(summary['last_season']['mae'])} for 'same as last season' and "
         f"{points(summary['all_time_mean']['mae'])} for 'long-run average'.",
@@ -224,3 +229,30 @@ def backtest(series_by_subject, k=DEFAULT_K, min_train=DEFAULT_MIN_TRAIN, half_l
         "beats_baselines": beats_baselines(overall),
         "verdict": make_verdict(overall),
     }
+
+
+SENSITIVITY_HALF_LIVES = (1.0, 2.0, 3.0, 5.0)
+
+
+def half_life_sensitivity(series_by_subject, halves=SENSITIVITY_HALF_LIVES, k=DEFAULT_K, min_train=DEFAULT_MIN_TRAIN):
+    """The pooled backtest error for several half-lives.
+
+    A shorter half-life follows recent seasons more closely (better when topics
+    drift, worse when they merely fluctuate). The table is for judging how much
+    the choice matters, not for picking the best-looking value on the same data
+    it was scored on.
+    """
+
+    table = []
+
+    for half_life in halves:
+        overall = backtest(series_by_subject, k=k, min_train=min_train, half_life=half_life)["overall"]
+
+        table.append({
+            "half_life": half_life,
+            "mae": overall["model"]["mae"] if overall else None,
+            "top_k_overlap": overall["model"]["top_k_overlap"] if overall else None,
+            "interval_coverage": overall["model"]["interval_coverage"] if overall else None,
+        })
+
+    return table

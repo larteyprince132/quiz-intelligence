@@ -170,3 +170,50 @@ def test_the_settings_used_are_recorded_with_the_result(tmp_path):
     result = backtest.backtest(build(tmp_path, range(2015, 2021)), k=3, min_train=3, half_life=2.0)
 
     assert (result["k"], result["min_train"], result["half_life"], result["interval"]) == (3, 3, 2.0, 0.8)
+
+
+# ------------------------------------------- honesty about uninformative metrics
+
+def test_the_overlap_is_called_uninformative_when_chance_is_already_high():
+    text = backtest.make_verdict(summary(model=0.02, last=0.03, mean=0.025, overlap=1.0, chance=1.0))
+
+    assert "not informative" in text
+
+
+def test_the_overlap_is_not_dismissed_when_there_are_enough_topics():
+    text = backtest.make_verdict(summary(model=0.02, last=0.03, mean=0.025, overlap=0.7, chance=0.3))
+
+    assert "not informative" not in text
+
+
+# ------------------------------------------------------ half-life sensitivity
+
+def test_the_sensitivity_table_shows_how_the_error_changes_with_the_half_life(tmp_path):
+    table = backtest.half_life_sensitivity(build(tmp_path, range(2015, 2021)), halves=(1.0, 3.0, 10.0))
+
+    assert [row["half_life"] for row in table] == [1.0, 3.0, 10.0]
+
+    for row in table:
+        assert 0.0 <= row["mae"] <= 1.0
+        assert 0.0 <= row["interval_coverage"] <= 1.0
+
+    # shares here move steadily, so weighting recent seasons more must reduce the error
+    assert table[0]["mae"] < table[2]["mae"]
+
+
+def test_the_sensitivity_table_is_empty_of_numbers_when_nothing_can_be_tested(tmp_path):
+    table = backtest.half_life_sensitivity(build(tmp_path, range(2018, 2021)), halves=(1.0, 3.0))
+
+    assert [row["mae"] for row in table] == [None, None]
+
+
+def test_the_report_carries_the_sensitivity_table(tmp_path):
+    from src.analytics import priorities
+
+    rows = [("physics", t, y, n + 3 * i * s) for i, y in enumerate(range(2014, 2021))
+            for t, n, s in (("a", 40, 0), ("b", 20, 1), ("c", 40, 0))]
+    path = make_corpus_db(tmp_path / "sens.sqlite", rows=rows)
+
+    report = priorities.build_report(path)
+
+    assert [row["half_life"] for row in report["backtest"]["half_life_sensitivity"]] == [1.0, 2.0, 3.0, 5.0]

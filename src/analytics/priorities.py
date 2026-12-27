@@ -142,6 +142,7 @@ def build_report(
         }
 
     result = backtest_module.backtest(all_series, k=k, half_life=half_life)
+    result["half_life_sensitivity"] = backtest_module.half_life_sensitivity(all_series, k=k)
 
     return {
         "generated_utc": now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -182,6 +183,12 @@ def _print_summary(report, top):
 
     print("\nBACKTEST")
     print(report["backtest"]["verdict"])
+
+    if report["backtest"]["overall"]:
+        print("\nHalf-life sensitivity (seasons): average error / interval coverage")
+
+        for row in report["backtest"]["half_life_sensitivity"]:
+            print(f"  {row['half_life']:>4}  {row['mae'] * 100:.1f} points  {row['interval_coverage']:.0%}")
 
     print("\nLIMITS")
 
